@@ -130,7 +130,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
             {filteredProducts.map((product) => {
               const isLiked = wishlistIds.includes(product.id);
               const priceInfo = formatProductPrice(product.price, settings);
@@ -138,10 +138,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               return (
                 <article
                   key={product.id}
-                  className="cosmic-card flex flex-col overflow-hidden group"
+                  className="cosmic-card flex flex-col overflow-hidden group rounded-2xl"
                 >
-                  {/* Portrait-friendly Image Frame so hanging suncatchers show cleanly */}
-                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
+                  {/* Compact Portrait Image Frame */}
+                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
                     <button
                       type="button"
                       onClick={() => openDetail(product)}
@@ -157,7 +157,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     </button>
 
                     {/* Top-left Category Label */}
-                    <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-[11px] font-display font-extrabold uppercase tracking-wider bg-[#070312]/85 text-[#00D4FF] border border-[#00D4FF]/60 backdrop-blur-md">
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-display font-extrabold uppercase tracking-wider bg-[#070312]/85 text-[#00D4FF] border border-[#00D4FF]/60 backdrop-blur-md">
                       {categoryLabel(product.category)}
                     </span>
 
@@ -170,67 +170,49 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           ? `Remove ${product.name} from favourites`
                           : `Save ${product.name} to favourites`
                       }
-                      className={`absolute top-3.5 right-3.5 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md border transition-all cursor-pointer ${
+                      className={`absolute top-2 right-2 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center backdrop-blur-md border transition-all cursor-pointer ${
                         isLiked
-                          ? 'bg-[#FF2E9A] border-white text-white shadow-[0_0_20px_rgba(255,46,154,0.9)]'
+                          ? 'bg-[#FF2E9A] border-white text-white shadow-[0_0_16px_rgba(255,46,154,0.9)]'
                           : 'bg-[#070312]/75 border-[#FF6FB5]/60 text-[#FF6FB5] hover:bg-[#FF2E9A]/25'
                       }`}
                     >
-                      <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} />
+                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
                     </button>
                   </div>
 
-                  {/* Card Body */}
-                  <div className="p-6 flex flex-col flex-1 justify-between gap-4">
-                    <div className="space-y-3">
+                  {/* Compact Grid Card Body */}
+                  <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 justify-between gap-2.5">
+                    <div className="space-y-1.5">
                       <button
                         type="button"
                         onClick={() => openDetail(product)}
                         className="text-left block w-full cursor-pointer"
                       >
-                        <h3 className="font-display font-extrabold text-xl text-white group-hover:text-[#00D4FF] transition-colors leading-snug">
+                        <h3 className="font-display font-extrabold text-xs sm:text-sm text-white group-hover:text-[#00D4FF] transition-colors leading-snug line-clamp-2">
                           {product.name}
                         </h3>
                       </button>
 
-                      {/* Specs summary */}
-                      <div className="space-y-1.5 text-xs sm:text-sm text-[#E9D5FF]">
-                        <div className="flex items-start gap-2">
-                          <Palette className="w-4 h-4 text-[#FF6FB5] shrink-0 mt-0.5" />
-                          <span>
-                            <strong className="text-white">Colours:</strong> {product.colours}
-                          </span>
+                      <div className="space-y-0.5 text-[11px] text-[#E9D5FF]/90">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Palette className="w-3 h-3 text-[#FF6FB5] shrink-0" />
+                          <span className="truncate">{product.colours}</span>
                         </div>
-                        <div className="flex items-start gap-2">
-                          <Ruler className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
-                          <span>
-                            <strong className="text-white">Size:</strong> {product.size}
-                          </span>
+                        <div className="hidden sm:flex items-center gap-1.5 min-w-0">
+                          <Ruler className="w-3 h-3 text-[#00D4FF] shrink-0" />
+                          <span className="truncate">{product.size}</span>
                         </div>
-                        {product.whatsIncluded?.trim() && (
-                          <div className="flex items-start gap-2">
-                            <Gift className="w-4 h-4 text-[#FFD166] shrink-0 mt-0.5" />
-                            <span className="line-clamp-2">
-                              <strong className="text-white">What&apos;s Included:</strong>{' '}
-                              {product.whatsIncluded}
-                            </span>
-                          </div>
-                        )}
                       </div>
-
-                      <p className="text-sm text-[#E9D5FF]/85 line-clamp-2 leading-relaxed">
-                        {product.details}
-                      </p>
                     </div>
 
-                    {/* Price + Actions */}
-                    <div className="pt-4 border-t border-white/10 space-y-3.5">
-                      <div className="flex items-center justify-between gap-2">
+                    {/* Price + Compact Actions */}
+                    <div className="pt-2 border-t border-white/10 space-y-2">
+                      <div className="flex items-center justify-between gap-1">
                         <span
                           className={
                             priceInfo.isComingSoon
-                              ? 'font-display font-extrabold text-sm uppercase tracking-wider text-[#00FF9D]'
-                              : 'font-display font-black text-2xl text-[#FFD166] tabular-nums'
+                              ? 'font-display font-extrabold text-[10px] sm:text-xs uppercase tracking-wide text-[#00FF9D] truncate'
+                              : 'font-display font-black text-sm sm:text-base text-[#FFD166] tabular-nums'
                           }
                         >
                           {priceInfo.label}
@@ -238,20 +220,23 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => openDetail(product)}
-                          className="inline-flex items-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer"
+                          aria-label={`View full specs for ${product.name}`}
+                          className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
                         >
-                          <Eye className="w-4 h-4" />
-                          Details
+                          <Eye className="w-3.5 h-3.5" />
+                          Specs
                         </button>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => onAddToCart(product, 1)}
-                        className="btn-neon-primary w-full text-xs sm:text-sm"
+                        className="btn-neon-primary w-full !min-h-[36px] !py-1.5 !px-2.5 text-[10px] sm:text-xs"
                       >
-                        <ShoppingBag className="w-4 h-4" />
-                        {priceInfo.isComingSoon ? 'Enquire / Add to Cart' : 'Add to Cart'}
+                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {priceInfo.isComingSoon ? 'Enquire / Cart' : 'Add to Cart'}
+                        </span>
                       </button>
                     </div>
                   </div>
