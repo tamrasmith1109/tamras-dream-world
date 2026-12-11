@@ -37,7 +37,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </div>
 
               <h1 className="font-display font-black uppercase leading-[0.95] tracking-tight text-5xl sm:text-6xl xl:text-7xl heading-cosmic">
-                TAMRA&apos;S DREAM WORLD
+                TAM&apos;S DREAM WORLD
               </h1>
 
               <p className="text-base sm:text-lg lg:text-xl text-[#E9D5FF] max-w-2xl mx-auto lg:mx-0 leading-relaxed">

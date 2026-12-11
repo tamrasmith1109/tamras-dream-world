@@ -1,23 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import {
-  collection,
-  doc,
-  getDoc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-} from 'firebase/firestore';
 import { CheckCircle2 } from 'lucide-react';
-import {
-  auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  db,
-  handleFirestoreError,
-  OperationType,
-} from './firebase';
 import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from './data/defaults';
+import { loadAdminStore, loadPublicStore } from './utils/storeApi';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CosmicBackdrop } from './components/CosmicBackdrop';
 import { Navbar } from './components/Navbar';
@@ -38,6 +22,7 @@ import type {
   Product,
   ProductCategory,
   StoreSettings,
+  SubscriberRecord,
 } from './types';
 
 const CART_STORAGE_KEY = 'tdw_cart_v1';
@@ -45,8 +30,7 @@ const WISHLIST_STORAGE_KEY = 'tdw_wishlist_v1';
 
 function StorefrontApp() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
-  const [firestoreProducts, setFirestoreProducts] = useState<Product[]>([]);
-  const [productsLoaded, setProductsLoaded] = useState(false);
+  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
 
   const [selectedCategory, setSelectedCategory] = useState<'all' | ProductCategory>(
     'all',
@@ -73,11 +57,11 @@ function StorefrontApp() {
     }
   });
 
-  // Firebase Auth & Admin live data
-  const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  // Admin keypad session token (kept strictly in React memory, never localStorage)
+  const [adminToken, setAdminToken] = useState('');
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [messages, setMessages] = useState<MessageRecord[]>([]);
+  const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
 
   useEffect(() => {
     try {
@@ -95,130 +79,42 @@ function StorefrontApp() {
     }
   }, [wishlistIds]);
 
-  // Listen to public storefront settings
+  // Initial public storefront load
   useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, 'settings', 'public'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<StoreSettings>;
-          setSettings({
-            ...DEFAULT_SETTINGS,
-            ...data,
-          });
-        }
-      },
-      (err) => {
-        console.warn('Settings listener warning:', err.message);
-      },
-    );
-    return unsub;
-  }, []);
-
-  // Listen to public products catalogue
-  useEffect(() => {
-    const q = query(collection(db, 'products'), limit(100));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Product, 'id'>),
-        }));
-        setFirestoreProducts(list);
-        setProductsLoaded(true);
-      },
-      (err) => {
-        setProductsLoaded(true);
-        console.warn('Products listener warning:', err.message);
-      },
-    );
-    return unsub;
-  }, []);
-
-  // Auth listener & admin role check
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      if (!nextUser) {
-        setIsAdmin(false);
-        setOrders([]);
-        setMessages([]);
-        return;
-      }
-
-      if (
-        nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL &&
-        nextUser.emailVerified
-      ) {
-        setIsAdmin(true);
-        return;
-      }
-
-      try {
-        const adminSnap = await getDoc(doc(db, 'admins', nextUser.uid));
-        setIsAdmin(adminSnap.exists());
-      } catch {
-        setIsAdmin(false);
-      }
+    let active = true;
+    loadPublicStore().then(({ products: loadedProducts, settings: loadedSettings }) => {
+      if (!active) return;
+      setProducts(loadedProducts);
+      setSettings(loadedSettings);
     });
-    return unsub;
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Live Orders & Messages listeners ONLY when authenticated Admin
+  // Load private Admin data whenever keypad is unlocked or Admin panel opens
   useEffect(() => {
-    if (!isAdmin) return;
-
-    const ordersQuery = query(
-      collection(db, 'orders'),
-      orderBy('createdAt', 'desc'),
-      limit(50),
-    );
-    const unsubOrders = onSnapshot(
-      ordersQuery,
-      (snap) => {
-        setOrders(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<OrderRecord, 'id'>),
-          })),
-        );
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'orders');
-      },
-    );
-
-    const messagesQuery = query(
-      collection(db, 'messages'),
-      orderBy('createdAt', 'desc'),
-      limit(50),
-    );
-    const unsubMessages = onSnapshot(
-      messagesQuery,
-      (snap) => {
-        setMessages(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<MessageRecord, 'id'>),
-          })),
-        );
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'messages');
-      },
-    );
-
-    return () => {
-      unsubOrders();
-      unsubMessages();
+    if (!adminToken) {
+      setOrders([]);
+      setMessages([]);
+      setSubscribers([]);
+      return;
+    }
+    let active = true;
+    const syncAdmin = async () => {
+      const data = await loadAdminStore(adminToken);
+      if (!active) return;
+      setProducts(data.products);
+      setSettings(data.settings);
+      setOrders(data.orders);
+      setMessages(data.messages);
+      setSubscribers(data.subscribers);
     };
-  }, [isAdmin]);
-
-  // Display Firestore products once seeded, otherwise starter gallery with blank prices
-  const hasFirestoreProducts = firestoreProducts.length > 0;
-  const displayProducts =
-    productsLoaded && hasFirestoreProducts ? firestoreProducts : DEFAULT_PRODUCTS;
+    void syncAdmin();
+    return () => {
+      active = false;
+    };
+  }, [adminToken, activeModal]);
 
   const notifyUser = (msg: string) => {
     setToast(msg);
@@ -309,7 +205,7 @@ function StorefrontApp() {
   };
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
-  const unreadAdminCount = isAdmin
+  const unreadAdminCount = adminToken
     ? orders.filter((o) => !o.isReadByAdmin).length +
       messages.filter((m) => !m.isReadByAdmin).length
     : 0;
@@ -342,7 +238,7 @@ function StorefrontApp() {
 
         {/* 5. Shop / Gallery & 6. Product Detail Modal */}
         <ShopSection
-          products={displayProducts}
+          products={products}
           settings={settings}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
@@ -373,7 +269,7 @@ function StorefrontApp() {
         activeModal={activeModal}
         onClose={() => setActiveModal('none')}
         onSetModal={setActiveModal}
-        products={displayProducts}
+        products={products}
         settings={settings}
         cart={cart}
         wishlistIds={wishlistIds}
@@ -384,17 +280,22 @@ function StorefrontApp() {
         onClearCart={() => setCart([])}
       />
 
-      {/* Protected Admin Panel */}
+      {/* Keypad-Protected Admin Panel */}
       <AdminPanel
         isOpen={activeModal === 'admin'}
         onClose={() => setActiveModal('none')}
-        user={user}
-        isAdmin={isAdmin}
-        products={displayProducts}
-        hasFirestoreProducts={hasFirestoreProducts}
+        adminToken={adminToken}
+        onUnlockSuccess={(token) => setAdminToken(token)}
+        onLockAdmin={() => setAdminToken('')}
+        products={products}
+        onProductsChange={setProducts}
         settings={settings}
+        onSettingsChange={setSettings}
         orders={orders}
+        onOrdersChange={setOrders}
         messages={messages}
+        onMessagesChange={setMessages}
+        subscribers={subscribers}
       />
 
       {/* Floating Cosmic Toast Feedback */}

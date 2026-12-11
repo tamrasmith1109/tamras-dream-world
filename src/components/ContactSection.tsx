@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Mail, Send, Sparkles, CheckCircle2, MessageCircleHeart } from 'lucide-react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { sendTamEmailNotification, submitCustomerMessage } from '../utils/storeApi';
 import type { StoreSettings } from '../types';
 
 interface ContactSectionProps {
@@ -29,58 +28,41 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
     }
 
     setSubmitting(true);
-    const messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     try {
-      await setDoc(doc(db, 'messages', messageId), {
-        senderName: senderName.trim().slice(0, 120),
-        senderEmail: senderEmail.trim().slice(0, 160),
-        body: body.trim().slice(0, 2500),
-        isReadByAdmin: false,
-        status: 'new',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      await submitCustomerMessage({
+        senderName: senderName.trim(),
+        senderEmail: senderEmail.trim(),
+        body: body.trim(),
       });
-    } catch (err) {
+    } catch {
       setSubmitting(false);
-      handleFirestoreError(err, OperationType.CREATE, `messages/${messageId}`);
+      setError('Unable to send message right now. Please try again.');
       return;
     }
 
-    // Trigger real email notification to Tam via backend
-    let deliveryNote = 'Message saved for Tamra!';
-    try {
-      const res = await fetch('/api/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'message',
-          toEmail: tamEmail,
-          replyTo: senderEmail.trim(),
-          subject: `New Message from ${senderName.trim()} — Tamra's Dream World`,
-          summaryText: [
-            `New Customer Message — Tamra's Dream World`,
-            `-----------------------------------------`,
-            `From: ${senderName.trim()}`,
-            `Email: ${senderEmail.trim()}`,
-            ``,
-            `Message:`,
-            body.trim(),
-          ].join('\n'),
-        }),
-      });
-      const data = await res.json();
-      if (data?.delivered) {
-        deliveryNote = `Your message was sent straight to Tamra’s inbox!`;
-      } else {
-        deliveryNote = `Your message has been delivered to Tamra’s Admin inbox!`;
-      }
-    } catch {
-      deliveryNote = `Your message has been saved in Tamra’s Admin inbox!`;
-    }
+    const notifyResult = await sendTamEmailNotification({
+      type: 'message',
+      toEmail: tamEmail,
+      replyTo: senderEmail.trim(),
+      subject: `New Message from ${senderName.trim()} — Tam's Dream World`,
+      summaryText: [
+        `New Customer Message — Tam's Dream World`,
+        `-----------------------------------------`,
+        `From: ${senderName.trim()}`,
+        `Email: ${senderEmail.trim()}`,
+        ``,
+        `Message:`,
+        body.trim(),
+      ].join('\n'),
+    });
 
     setSubmitting(false);
-    setSentNote(deliveryNote);
+    setSentNote(
+      notifyResult.delivered
+        ? 'Your message was sent straight to Tamra’s inbox!'
+        : 'Your message has been delivered to Tamra’s Admin inbox!',
+    );
     setSenderName('');
     setSenderEmail('');
     setBody('');
@@ -142,7 +124,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
             {tamEmail ? (
               <a
                 href={`mailto:${tamEmail}?subject=${encodeURIComponent(
-                  "Hello from Tamra's Dream World!",
+                  "Hello from Tam's Dream World!",
                 )}`}
                 className="btn-neon-primary w-full text-sm"
               >

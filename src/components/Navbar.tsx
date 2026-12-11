@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="sticky top-0 z-40">
       {/* 1. Announcement Bar */}
       <div className="bg-neon-tri text-[#070312] font-display font-black text-xs sm:text-sm tracking-[0.18em] uppercase text-center py-2 px-4 shadow-[0_2px_20px_rgba(255,46,154,0.45)]">
-        {announcementText || "✦ ENTER TAMRA'S DREAM WORLD ✦"}
+        {announcementText || "✦ ENTER TAM'S DREAM WORLD ✦"}
       </div>
 
       {/* 2. Sticky Navbar */}
@@ -72,7 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <BrandLogo logoUrl={logoUrl} size="nav" />
             <div className="hidden sm:flex flex-col leading-tight">
               <span className="font-display font-black uppercase tracking-wider text-base heading-cosmic">
-                Tamra&apos;s Dream World
+                Tam&apos;s Dream World
               </span>
               <span className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[#7CF2C0]">
                 Sun &amp; Dream Catchers

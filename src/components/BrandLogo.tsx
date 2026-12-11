@@ -8,7 +8,7 @@ interface BrandLogoProps {
 }
 
 /**
- * Displays Tamra's Dream World logo with strict aspect ratio preservation,
+ * Displays Tam's Dream World logo with strict aspect ratio preservation,
  * zero recoloring, and clear breathing room around the emblem.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
@@ -39,7 +39,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         <div className="relative z-10 w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 rounded-full bg-black p-4 sm:p-5 flex items-center justify-center shadow-[0_0_55px_rgba(255,46,154,0.45),0_0_75px_rgba(0,212,255,0.35)] border border-[#FFD166]/40 overflow-hidden">
           <img
             src={src}
-            alt="Tamra's Dream World Logo"
+            alt="Tam's Dream World Logo"
             className="w-full h-full object-contain select-none"
           />
         </div>
@@ -54,7 +54,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       >
         <img
           src={src}
-          alt="Tamra's Dream World Logo"
+          alt="Tam's Dream World Logo"
           className="w-full h-full object-contain select-none"
         />
       </div>
@@ -68,7 +68,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     >
       <img
         src={src}
-        alt="Tamra's Dream World Logo"
+        alt="Tam's Dream World Logo"
         className="w-full h-full object-contain select-none"
       />
     </div>

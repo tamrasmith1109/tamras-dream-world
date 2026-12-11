@@ -13,8 +13,7 @@ import {
   Wand2,
   ShieldCheck,
 } from 'lucide-react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { sendTamEmailNotification, submitOrder } from '../utils/storeApi';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
 import type {
@@ -185,7 +184,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
       : 'real_checkout';
 
     try {
-      await setDoc(doc(db, 'orders', orderId), {
+      await submitOrder({
+        id: orderId,
         orderNumber,
         customerName: customerName.trim().slice(0, 120),
         customerEmail: customerEmail.trim().slice(0, 160),
@@ -199,12 +199,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
         status: 'new',
         isReadByAdmin: false,
         adminNotes: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-    } catch (err) {
+    } catch {
       setPlacingOrder(false);
-      handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
+      setCheckoutError('Unable to save your order right now. Please try again.');
       return;
     }
 
@@ -248,25 +246,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
     let emailNote =
       'Your order is safely logged for Tamra and she will reach out soon!';
-    try {
-      const res = await fetch('/api/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: hasCustomItems ? 'custom_order' : 'order',
-          toEmail: settings.tamEmail?.trim() || '',
-          replyTo: customerEmail.trim(),
-          subject: `✦ NEW ${hasCustomItems ? 'CUSTOM ' : ''}ORDER ${orderNumber} — Tamra's Dream World`,
-          summaryText,
-        }),
-      });
-      const data = await res.json();
-      if (data?.delivered) {
-        emailNote =
-          'Tamra has been emailed immediately with your full order details and will contact you shortly!';
-      }
-    } catch {
-      // Order is already persisted in Firestore & live Admin notifications
+    const notifyResult = await sendTamEmailNotification({
+      type: hasCustomItems ? 'custom_order' : 'order',
+      toEmail: settings.tamEmail?.trim() || '',
+      replyTo: customerEmail.trim(),
+      subject: `✦ NEW ${hasCustomItems ? 'CUSTOM ' : ''}ORDER ${orderNumber} — Tam's Dream World`,
+      summaryText,
+    });
+    if (notifyResult.delivered) {
+      emailNote =
+        'Tamra has been emailed immediately with your full order details and will contact you shortly!';
     }
 
     const totalItems = cart.reduce((acc, i) => acc + i.quantity, 0);
@@ -898,7 +887,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             onClick={onClose}
             className="btn-neon-primary w-full sm:w-auto px-10 text-sm"
           >
-            Back To Tamra&apos;s Dream World
+            Back To Tam&apos;s Dream World
           </button>
         </div>
       </div>

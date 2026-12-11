@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -266,17 +267,38 @@ async function verifyCfToken(): Promise<{
   };
 }
 
-let cachedFirebaseApiKey: string | null = null;
-async function getFirebaseApiKey(): Promise<string> {
-  if (cachedFirebaseApiKey !== null) return cachedFirebaseApiKey;
-  try {
-    const raw = await fs.readFile(path.join(__dirname, 'firebase-applet-config.json'), 'utf8');
-    const parsed = JSON.parse(raw) as {apiKey?: string};
-    cachedFirebaseApiKey = parsed.apiKey || '';
-  } catch {
-    cachedFirebaseApiKey = '';
+const PASSCODE_SALT = 'tdw_cosmic_salt_v1_2026';
+const DEFAULT_PASSCODE_DIGEST =
+  '040c7c348516a9886eaab80686ae14d9b246115d4bab642befa998e90627d795';
+
+const activeAdminSessions = new Map<string, number>();
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+function verifyAdminPasscode(candidate: string): boolean {
+  const cleaned = candidate.trim();
+  if (!cleaned || cleaned.length > 32) return false;
+
+  const envCode = cleanSecret(process.env.ADMIN_PASSCODE);
+  const expectedDigest = envCode
+    ? crypto.createHash('sha256').update(`${PASSCODE_SALT}:${envCode}`).digest()
+    : Buffer.from(DEFAULT_PASSCODE_DIGEST, 'hex');
+  const candidateDigest = crypto
+    .createHash('sha256')
+    .update(`${PASSCODE_SALT}:${cleaned}`)
+    .digest();
+
+  if (expectedDigest.length !== candidateDigest.length) return false;
+  return crypto.timingSafeEqual(expectedDigest, candidateDigest);
+}
+
+function issueAdminSessionToken(): string {
+  const now = Date.now();
+  for (const [tok, exp] of activeAdminSessions.entries()) {
+    if (exp < now) activeAdminSessions.delete(tok);
   }
-  return cachedFirebaseApiKey;
+  const token = crypto.randomBytes(32).toString('hex');
+  activeAdminSessions.set(token, now + ADMIN_SESSION_TTL_MS);
+  return token;
 }
 
 async function isAuthorizedAdminRequest(req: Request): Promise<boolean> {
@@ -292,33 +314,59 @@ async function isAuthorizedAdminRequest(req: Request): Promise<boolean> {
 
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) return false;
-  const idToken = authHeader.slice(7).trim();
-  if (!idToken) return false;
+  const sessionToken = authHeader.slice(7).trim();
+  if (!sessionToken) return false;
 
-  const apiKey = await getFirebaseApiKey();
-  if (!apiKey) return false;
-
-  try {
-    const lookupRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({idToken}),
-        signal: AbortSignal.timeout(8000),
-      },
-    );
-    if (!lookupRes.ok) return false;
-    const data = (await lookupRes.json()) as {
-      users?: Array<{email?: string; emailVerified?: boolean}>;
-    };
-    const u = data.users?.[0];
-    return Boolean(
-      u && u.email === 'jamestuwairua77@gmail.com' && u.emailVerified === true,
-    );
-  } catch {
+  const expiresAt = activeAdminSessions.get(sessionToken);
+  if (!expiresAt) return false;
+  if (Date.now() > expiresAt) {
+    activeAdminSessions.delete(sessionToken);
     return false;
   }
+  return true;
+}
+
+interface PersistedStoreData {
+  products: unknown[] | null;
+  settings: Record<string, unknown> | null;
+  orders: Array<Record<string, unknown>>;
+  messages: Array<Record<string, unknown>>;
+  subscribers: Array<Record<string, unknown>>;
+}
+
+const DATA_DIR = path.join(__dirname, '.data');
+const STORE_FILE = path.join(DATA_DIR, 'store.json');
+
+async function readStoreData(): Promise<PersistedStoreData> {
+  try {
+    const raw = await fs.readFile(STORE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<PersistedStoreData>;
+    return {
+      products: Array.isArray(parsed.products) ? parsed.products : null,
+      settings:
+        parsed.settings && typeof parsed.settings === 'object'
+          ? parsed.settings
+          : null,
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+      subscribers: Array.isArray(parsed.subscribers) ? parsed.subscribers : [],
+    };
+  } catch {
+    return {
+      products: null,
+      settings: null,
+      orders: [],
+      messages: [],
+      subscribers: [],
+    };
+  }
+}
+
+async function writeStoreData(data: PersistedStoreData): Promise<void> {
+  await fs.mkdir(DATA_DIR, {recursive: true});
+  const tmpFile = `${STORE_FILE}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpFile, JSON.stringify(data, null, 2), 'utf8');
+  await fs.rename(tmpFile, STORE_FILE);
 }
 
 async function ghRequest<T>(
@@ -382,9 +430,11 @@ async function collectRepoFiles(
     'node_modules',
     'dist',
     '.git',
+    '.data',
     '.env',
     '.env.local',
     'tamra_x5f_dream_x5f_world_x5f_theme__1__c34edc8c.html',
+    'Screenshot_20261211_230626_Chrome_6113e2bf.jpg',
   ]);
   for (const entry of entries) {
     if (skipNames.has(entry.name)) continue;
@@ -435,10 +485,257 @@ function getRootDomain(hostname: string): string {
 
 async function createApp() {
   const app = express();
-  app.use(express.json({limit: '256kb'}));
+  app.use(express.json({limit: '4mb'}));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({status: 'ok'});
+  });
+
+  // Admin keypad unlock with per-IP brute-force throttling
+  const unlockAttempts = new Map<string, {count: number; resetAt: number}>();
+  app.post('/api/admin/unlock', (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const record = unlockAttempts.get(ip);
+    if (record && now < record.resetAt && record.count >= 20) {
+      res.status(429).json({
+        ok: false,
+        error: 'Too many attempts. Please wait a minute and try again.',
+      });
+      return;
+    }
+
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
+    if (!verifyAdminPasscode(code)) {
+      if (!record || now > record.resetAt) {
+        unlockAttempts.set(ip, {count: 1, resetAt: now + 5 * 60 * 1000});
+      } else {
+        record.count += 1;
+      }
+      res.status(401).json({ok: false, error: 'Incorrect passcode.'});
+      return;
+    }
+
+    unlockAttempts.delete(ip);
+    const token = issueAdminSessionToken();
+    res.json({ok: true, token});
+  });
+
+  app.post('/api/admin/lock', (req: Request, res: Response) => {
+    const authHeader = req.headers.authorization || '';
+    if (authHeader.startsWith('Bearer ')) {
+      activeAdminSessions.delete(authHeader.slice(7).trim());
+    }
+    res.json({ok: true});
+  });
+
+  // Public storefront read (products + public settings only — never PII)
+  app.get('/api/store/public', async (_req: Request, res: Response) => {
+    const data = await readStoreData();
+    res.json({
+      products: data.products,
+      settings: data.settings,
+    });
+  });
+
+  // Public order creation
+  app.post('/api/store/orders', async (req: Request, res: Response) => {
+    const order = req.body;
+    if (
+      !order ||
+      typeof order !== 'object' ||
+      typeof order.customerName !== 'string' ||
+      typeof order.customerEmail !== 'string' ||
+      !Array.isArray(order.items) ||
+      order.items.length === 0
+    ) {
+      res.status(400).json({error: 'Invalid order payload.'});
+      return;
+    }
+    const store = await readStoreData();
+    const record = {
+      ...order,
+      id:
+        typeof order.id === 'string' && order.id.trim()
+          ? order.id.trim().slice(0, 80)
+          : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      status: 'new',
+      isReadByAdmin: false,
+      adminNotes: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    store.orders = [record, ...store.orders].slice(0, 500);
+    await writeStoreData(store);
+    res.status(201).json({order: record});
+  });
+
+  // Public message creation
+  app.post('/api/store/messages', async (req: Request, res: Response) => {
+    const msg = req.body;
+    if (
+      !msg ||
+      typeof msg !== 'object' ||
+      typeof msg.senderName !== 'string' ||
+      typeof msg.senderEmail !== 'string' ||
+      typeof msg.body !== 'string'
+    ) {
+      res.status(400).json({error: 'Invalid message payload.'});
+      return;
+    }
+    const store = await readStoreData();
+    const record = {
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      senderName: msg.senderName.trim().slice(0, 120),
+      senderEmail: msg.senderEmail.trim().slice(0, 160),
+      body: msg.body.trim().slice(0, 2500),
+      isReadByAdmin: false,
+      status: 'new',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    store.messages = [record, ...store.messages].slice(0, 500);
+    await writeStoreData(store);
+    res.status(201).json({message: record});
+  });
+
+  // Public newsletter signup
+  app.post('/api/store/subscribers', async (req: Request, res: Response) => {
+    const email =
+      typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) {
+      res.status(400).json({error: 'Valid email is required.'});
+      return;
+    }
+    const store = await readStoreData();
+    if (!store.subscribers.some((s) => String(s.email).toLowerCase() === email)) {
+      store.subscribers = [
+        {
+          id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          email: email.slice(0, 160),
+          createdAt: new Date().toISOString(),
+        },
+        ...store.subscribers,
+      ].slice(0, 2000);
+      await writeStoreData(store);
+    }
+    res.status(201).json({ok: true});
+  });
+
+  // Admin: Read all private orders, messages, subscribers + products & settings
+  app.get('/api/store/admin', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const store = await readStoreData();
+    res.json(store);
+  });
+
+  // Admin: Save products catalogue
+  app.put('/api/store/admin/products', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    if (!Array.isArray(req.body?.products)) {
+      res.status(400).json({error: 'Products array required.'});
+      return;
+    }
+    const store = await readStoreData();
+    store.products = req.body.products.slice(0, 200);
+    await writeStoreData(store);
+    res.json({ok: true, products: store.products});
+  });
+
+  // Admin: Save store settings
+  app.put('/api/store/admin/settings', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    if (!req.body?.settings || typeof req.body.settings !== 'object') {
+      res.status(400).json({error: 'Settings object required.'});
+      return;
+    }
+    const store = await readStoreData();
+    store.settings = {
+      ...req.body.settings,
+      updatedAt: new Date().toISOString(),
+    };
+    await writeStoreData(store);
+    res.json({ok: true, settings: store.settings});
+  });
+
+  // Admin: Update or delete an order
+  app.patch('/api/store/admin/orders/:id', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const store = await readStoreData();
+    store.orders = store.orders.map((o) =>
+      o.id === req.params.id
+        ? {
+            ...o,
+            ...(req.body?.status ? {status: req.body.status} : {}),
+            ...(typeof req.body?.isReadByAdmin === 'boolean'
+              ? {isReadByAdmin: req.body.isReadByAdmin}
+              : {}),
+            ...(typeof req.body?.adminNotes === 'string'
+              ? {adminNotes: req.body.adminNotes}
+              : {}),
+            updatedAt: new Date().toISOString(),
+          }
+        : o,
+    );
+    await writeStoreData(store);
+    res.json({ok: true, orders: store.orders});
+  });
+
+  app.delete('/api/store/admin/orders/:id', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const store = await readStoreData();
+    store.orders = store.orders.filter((o) => o.id !== req.params.id);
+    await writeStoreData(store);
+    res.json({ok: true, orders: store.orders});
+  });
+
+  // Admin: Update or delete a message
+  app.patch('/api/store/admin/messages/:id', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const store = await readStoreData();
+    store.messages = store.messages.map((m) =>
+      m.id === req.params.id
+        ? {
+            ...m,
+            ...(req.body?.status ? {status: req.body.status} : {}),
+            ...(typeof req.body?.isReadByAdmin === 'boolean'
+              ? {isReadByAdmin: req.body.isReadByAdmin}
+              : {}),
+            updatedAt: new Date().toISOString(),
+          }
+        : m,
+    );
+    await writeStoreData(store);
+    res.json({ok: true, messages: store.messages});
+  });
+
+  app.delete('/api/store/admin/messages/:id', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const store = await readStoreData();
+    store.messages = store.messages.filter((m) => m.id !== req.params.id);
+    await writeStoreData(store);
+    res.json({ok: true, messages: store.messages});
   });
 
   // Simple per-IP rate limiter for email notification route (max 15 requests / 10 mins)
@@ -496,7 +793,7 @@ async function createApp() {
     const subject =
       typeof req.body?.subject === 'string' && req.body.subject.trim()
         ? req.body.subject.trim().slice(0, 180)
-        : "New Alert — Tamra's Dream World";
+        : "New Alert — Tam's Dream World";
     const summaryText =
       typeof req.body?.summaryText === 'string'
         ? req.body.summaryText.trim().slice(0, 5000)
@@ -524,7 +821,7 @@ async function createApp() {
       <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; background:#070312; color:#F5EBFF; padding:24px; border-radius:16px; border:1px solid #FF2E9A;">
         <h2 style="margin:0 0 12px; color:#00D4FF; letter-spacing:0.06em; text-transform:uppercase;">${escapeHtml(subject)}</h2>
         <pre style="white-space:pre-wrap; font-family:inherit; font-size:14px; line-height:1.6; color:#FFFFFF; background:#120826; padding:16px; border-radius:12px; border:1px solid #7B2FFF;">${escapeHtml(summaryText)}</pre>
-        <p style="margin-top:16px; font-size:12px; color:#7CF2C0;">Tamra's Dream World • tamsdreamworld.com</p>
+        <p style="margin-top:16px; font-size:12px; color:#7CF2C0;">Tam's Dream World • tamsdreamworld.com</p>
       </div>
     `;
 
@@ -534,7 +831,7 @@ async function createApp() {
       try {
         const fromAddress =
           (process.env.RESEND_FROM || '').trim() ||
-          "Tamra's Dream World <onboarding@resend.dev>";
+          "Tam's Dream World <onboarding@resend.dev>";
         const resendRes = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
@@ -1344,15 +1641,14 @@ async function createApp() {
         env: process.env,
       });
 
-      // Remove dead corrupted upload from dist/ if Vite copied it from public/
-      const staleCopy = path.join(
-        __dirname,
-        'dist',
-        'assets',
-        'aistudio',
+      // Remove non-storefront uploaded attachments from dist/ if Vite copied them from public/
+      for (const unusedAsset of [
         'tamra_x5f_dream_x5f_world_x5f_theme__1__c34edc8c.html',
-      );
-      await fs.rm(staleCopy, {force: true}).catch(() => undefined);
+        'Screenshot_20261211_230626_Chrome_6113e2bf.jpg',
+      ]) {
+        const staleCopy = path.join(__dirname, 'dist', 'assets', 'aistudio', unusedAsset);
+        await fs.rm(staleCopy, {force: true}).catch(() => undefined);
+      }
 
       // 2. Deploy dist/ to Cloudflare Pages using Wrangler with server-side credentials
       const {stdout, stderr} = await execFileAsync(

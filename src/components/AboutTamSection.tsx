@@ -23,7 +23,7 @@ export const AboutTamSection: React.FC<AboutTamSectionProps> = ({ settings }) =>
                   {hasAboutPhoto ? (
                     <img
                       src={settings.aboutPhotoUrl}
-                      alt="Tamra — Maker of Tamra's Dream World"
+                      alt="Tam — Maker of Tam's Dream World"
                       className="w-full h-full object-cover absolute inset-0"
                     />
                   ) : (
@@ -47,7 +47,7 @@ export const AboutTamSection: React.FC<AboutTamSectionProps> = ({ settings }) =>
                   <BrandLogo logoUrl={settings.logoUrl} size="small" />
                   <div className="text-left">
                     <p className="font-display font-black uppercase text-sm tracking-wider text-[#FFD166]">
-                      Tamra&apos;s Dream World
+                      Tam&apos;s Dream World
                     </p>
                     <p className="text-xs text-[#7CF2C0] uppercase tracking-widest font-semibold">
                       Handmade Original Studio

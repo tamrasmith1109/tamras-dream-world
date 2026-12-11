@@ -1,6 +1,6 @@
 /**
  * Resizes and compresses an uploaded image file on the client so it remains
- * crisp for product cards / logos while staying well under Firestore's 1MB limit.
+ * crisp for product cards / logos while keeping payload size lightweight.
  */
 export function compressImageFile(
   file: File,

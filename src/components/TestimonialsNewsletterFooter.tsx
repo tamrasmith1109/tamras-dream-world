@@ -8,8 +8,7 @@ import {
   Heart,
   Lock,
 } from 'lucide-react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { submitSubscriber } from '../utils/storeApi';
 import { TESTIMONIALS } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
 import type { ProductCategory, StoreSettings } from '../types';
@@ -39,16 +38,12 @@ export const TestimonialsNewsletterFooter: React.FC<
     }
 
     setSubmitting(true);
-    const subId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     try {
-      await setDoc(doc(db, 'subscribers', subId), {
-        email: cleaned.slice(0, 160),
-        createdAt: serverTimestamp(),
-      });
+      await submitSubscriber(cleaned);
       setSubMessage('Welcome to The Dream Club! You are officially on the VIP list.');
       setSubEmail('');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `subscribers/${subId}`);
+    } catch {
+      setSubError('Could not subscribe right now. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -183,7 +178,7 @@ export const TestimonialsNewsletterFooter: React.FC<
                 <BrandLogo logoUrl={settings.logoUrl} size="small" />
                 <div>
                   <h3 className="font-display font-black uppercase text-lg heading-cosmic leading-tight">
-                    Tamra&apos;s Dream World
+                    Tam&apos;s Dream World
                   </h3>
                   <p className="text-xs text-[#7CF2C0] uppercase tracking-widest font-semibold mt-0.5">
                     {settings.domain || 'tamsdreamworld.com'}
@@ -305,7 +300,7 @@ export const TestimonialsNewsletterFooter: React.FC<
                 <div className="flex items-center gap-3 pt-1">
                   <a
                     href="#contact"
-                    aria-label="Follow Tamra's Dream World"
+                    aria-label="Follow Tam's Dream World"
                     className="icon-btn-neon w-10 h-10"
                   >
                     <Instagram className="w-4 h-4 text-[#FF6FB5]" />
@@ -333,7 +328,7 @@ export const TestimonialsNewsletterFooter: React.FC<
 
           <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#E9D5FF]/70">
             <p>
-              &copy; {new Date().getFullYear()} Tamra&apos;s Dream World (
+              &copy; {new Date().getFullYear()} Tam&apos;s Dream World (
               {settings.domain || 'tamsdreamworld.com'}). All rights reserved.
             </p>
             <p className="text-[#7CF2C0]">

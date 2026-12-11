@@ -15,35 +15,22 @@ import {
   Trash2,
   Upload,
   CheckCircle2,
-  Sparkles,
   RefreshCw,
   Copy,
   ShieldCheck,
+  Delete,
 } from 'lucide-react';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  writeBatch,
-} from 'firebase/firestore';
-import type { User } from 'firebase/auth';
-import {
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  db,
-  handleFirestoreError,
-  OperationType,
-  signInAdminWithGoogle,
-  signOutAdmin,
-} from '../firebase';
-import { DEFAULT_PRODUCTS } from '../data/defaults';
 import { compressImageFile } from '../utils/imageCompress';
+import {
+  deleteAdminMessage,
+  deleteAdminOrder,
+  lockAdminSession,
+  saveAdminProducts,
+  saveAdminSettings,
+  updateAdminMessage,
+  updateAdminOrder,
+  verifyKeypadPasscode,
+} from '../utils/storeApi';
 import type {
   DnsLookupResult,
   DomainProbeResult,
@@ -59,13 +46,18 @@ import type {
 interface AdminPanelProps {
   isOpen: boolean;
   onClose: () => void;
-  user: User | null;
-  isAdmin: boolean;
+  adminToken: string;
+  onUnlockSuccess: (token: string) => void;
+  onLockAdmin: () => void;
   products: Product[];
-  hasFirestoreProducts: boolean;
+  onProductsChange: (next: Product[]) => void;
   settings: StoreSettings;
+  onSettingsChange: (next: StoreSettings) => void;
   orders: OrderRecord[];
+  onOrdersChange: (next: OrderRecord[]) => void;
   messages: MessageRecord[];
+  onMessagesChange: (next: MessageRecord[]) => void;
+  subscribers: SubscriberRecord[];
 }
 
 type AdminTab =
@@ -103,30 +95,36 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   inStock: true,
 };
 
+const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   isOpen,
   onClose,
-  user,
-  isAdmin,
+  adminToken,
+  onUnlockSuccess,
+  onLockAdmin,
   products,
-  hasFirestoreProducts,
+  onProductsChange,
   settings,
+  onSettingsChange,
   orders,
+  onOrdersChange,
   messages,
+  onMessagesChange,
+  subscribers,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('orders');
-  const [authError, setAuthError] = useState('');
-  const [signingIn, setSigningIn] = useState(false);
+  const isUnlocked = Boolean(adminToken);
 
-  // Subscribers live list (loaded when admin is open & authenticated)
-  const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<AdminTab>('orders');
+  const [pinInput, setPinInput] = useState('');
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [pinError, setPinError] = useState('');
 
   // Product editor state
   const [showProductForm, setShowProductForm] = useState(false);
   const [productForm, setProductForm] =
     useState<ProductFormState>(EMPTY_PRODUCT_FORM);
   const [savingProduct, setSavingProduct] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [statusToast, setStatusToast] = useState('');
 
   // Quick Price Editor local drafts
@@ -171,30 +169,50 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setPriceDrafts(next);
   }, [products]);
 
-  // Load newsletter subscribers only when Admin Panel is open & verified
+  const submitPin = async (codeToTry: string) => {
+    if (!codeToTry || verifyingPin) return;
+    setPinError('');
+    setVerifyingPin(true);
+    const result = await verifyKeypadPasscode(codeToTry);
+    setVerifyingPin(false);
+    if (result.ok) {
+      setPinInput('');
+      setPinError('');
+      onUnlockSuccess(result.token);
+    } else {
+      setPinError(result.error || 'Incorrect passcode.');
+      setPinInput('');
+    }
+  };
+
+  // Support physical keyboard digits & Backspace/Enter on the keypad screen
   useEffect(() => {
-    if (!isOpen || !isAdmin) return;
-    const subQuery = query(
-      collection(db, 'subscribers'),
-      orderBy('createdAt', 'desc'),
-      limit(100),
-    );
-    const unsub = onSnapshot(
-      subQuery,
-      (snap) => {
-        setSubscribers(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<SubscriberRecord, 'id'>),
-          })),
-        );
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'subscribers');
-      },
-    );
-    return unsub;
-  }, [isOpen, isAdmin]);
+    if (!isOpen || isUnlocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        setPinError('');
+        setPinInput((prev) => {
+          if (prev.length >= 8) return prev;
+          const next = prev + e.key;
+          if (next.length === 8) {
+            void submitPin(next);
+          }
+          return next;
+        });
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        setPinInput((prev) => prev.slice(0, -1));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        void submitPin(pinInput);
+      } else if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isUnlocked, pinInput, verifyingPin]);
 
   if (!isOpen) return null;
 
@@ -203,53 +221,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setTimeout(() => setStatusToast(''), 3500);
   };
 
+  const handleDigitPress = (digit: string) => {
+    if (verifyingPin || pinInput.length >= 8) return;
+    setPinError('');
+    const next = pinInput + digit;
+    setPinInput(next);
+    if (next.length === 8) {
+      void submitPin(next);
+    }
+  };
+
+  const handleLock = async () => {
+    await lockAdminSession(adminToken);
+    setPinInput('');
+    onLockAdmin();
+  };
+
   const unreadOrders = orders.filter((o) => !o.isReadByAdmin);
   const unreadMessages = messages.filter((m) => !m.isReadByAdmin);
-
-  const handleGoogleSignIn = async () => {
-    setAuthError('');
-    setSigningIn(true);
-    try {
-      await signInAdminWithGoogle();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Sign-in was cancelled or failed.',
-      );
-    } finally {
-      setSigningIn(false);
-    }
-  };
-
-  // Seed default products into Firestore so Admin can edit/price them live
-  const seedStarterCatalogue = async () => {
-    setSeeding(true);
-    try {
-      const batch = writeBatch(db);
-      for (const item of DEFAULT_PRODUCTS) {
-        const ref = doc(db, 'products', item.id);
-        batch.set(ref, {
-          name: item.name,
-          category: item.category,
-          colours: item.colours,
-          size: item.size,
-          materials: item.materials,
-          details: item.details,
-          imageUrl: item.imageUrl,
-          price: '',
-          featured: item.featured,
-          inStock: item.inStock,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await batch.commit();
-      showToast('Starter catalogue synced to database! You can now edit or add pieces.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'products');
-    } finally {
-      setSeeding(false);
-    }
-  };
 
   const handleProductImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -297,201 +286,114 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       productForm.id ||
       `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    try {
-      if (isEdit && hasFirestoreProducts) {
-        await updateDoc(doc(db, 'products', productId), {
-          name: productForm.name.trim().slice(0, 120),
-          category: productForm.category,
-          colours: (productForm.colours.trim() || 'Custom Colours').slice(0, 160),
-          size: (productForm.size.trim() || 'Medium').slice(0, 80),
-          materials: (productForm.materials.trim() || 'Handmade mixed media').slice(
-            0,
-            240,
-          ),
-          details: (productForm.details.trim() || 'Handmade by Tamra.').slice(
-            0,
-            1500,
-          ),
-          imageUrl: productForm.imageUrl.trim(),
-          price: productForm.price.trim().slice(0, 40),
-          featured: productForm.featured,
-          inStock: productForm.inStock,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(doc(db, 'products', productId), {
-          name: productForm.name.trim().slice(0, 120),
-          category: productForm.category,
-          colours: (productForm.colours.trim() || 'Custom Colours').slice(0, 160),
-          size: (productForm.size.trim() || 'Medium').slice(0, 80),
-          materials: (productForm.materials.trim() || 'Handmade mixed media').slice(
-            0,
-            240,
-          ),
-          details: (productForm.details.trim() || 'Handmade by Tamra.').slice(
-            0,
-            1500,
-          ),
-          imageUrl: productForm.imageUrl.trim(),
-          price: productForm.price.trim().slice(0, 40),
-          featured: productForm.featured,
-          inStock: productForm.inStock,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      setShowProductForm(false);
-      setProductForm(EMPTY_PRODUCT_FORM);
-      showToast(isEdit ? 'Product updated live!' : 'New product published to Shop!');
-    } catch (err) {
-      handleFirestoreError(
-        err,
-        isEdit ? OperationType.UPDATE : OperationType.CREATE,
-        `products/${productId}`,
-      );
-    } finally {
-      setSavingProduct(false);
-    }
+    const nextProduct: Product = {
+      id: productId,
+      name: productForm.name.trim().slice(0, 120),
+      category: productForm.category,
+      colours: (productForm.colours.trim() || 'Custom Colours').slice(0, 160),
+      size: (productForm.size.trim() || 'Medium').slice(0, 80),
+      materials: (productForm.materials.trim() || 'Handmade mixed media').slice(
+        0,
+        240,
+      ),
+      details: (productForm.details.trim() || 'Handmade by Tamra.').slice(0, 1500),
+      imageUrl: productForm.imageUrl.trim(),
+      price: productForm.price.trim().slice(0, 40),
+      featured: productForm.featured,
+      inStock: productForm.inStock,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextList = isEdit
+      ? products.map((p) => (p.id === productId ? nextProduct : p))
+      : [nextProduct, ...products];
+
+    const saved = await saveAdminProducts(adminToken, nextList);
+    onProductsChange(saved);
+    setShowProductForm(false);
+    setProductForm(EMPTY_PRODUCT_FORM);
+    setSavingProduct(false);
+    showToast(isEdit ? 'Product updated live!' : 'New product published to Shop!');
   };
 
   const handleDeleteProduct = async (productId: string) => {
-    try {
-      await deleteDoc(doc(db, 'products', productId));
-      showToast('Product removed from catalogue.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `products/${productId}`);
-    }
+    const nextList = products.filter((p) => p.id !== productId);
+    const saved = await saveAdminProducts(adminToken, nextList);
+    onProductsChange(saved);
+    showToast('Product removed from catalogue.');
   };
 
-  // One-place Quick Price Editor save
   const handleSaveAllPrices = async () => {
     setSavingPrices(true);
-    try {
-      const batch = writeBatch(db);
-      // Save pricing mode toggle + currency in settings/public
-      batch.set(doc(db, 'settings', 'public'), {
-        tamEmail: (settingsDraft.tamEmail || '').trim().slice(0, 160),
-        domain: (settingsDraft.domain || 'tamsdreamworld.com').trim().slice(0, 120),
-        announcementText: (
-          settingsDraft.announcementText || "✦ ENTER TAMRA'S DREAM WORLD ✦"
-        )
-          .trim()
-          .slice(0, 160),
-        aboutStory: (settingsDraft.aboutStory || '').slice(0, 3000),
-        aboutPhotoUrl: settingsDraft.aboutPhotoUrl || '',
-        logoUrl: settingsDraft.logoUrl || '',
-        enableRealPrices: enableRealPricesDraft,
-        currencySymbol: (currencyDraft || '$').trim().slice(0, 5),
-        updatedAt: serverTimestamp(),
-      });
+    const nextSettings: StoreSettings = {
+      ...settingsDraft,
+      enableRealPrices: enableRealPricesDraft,
+      currencySymbol: (currencyDraft || '$').trim().slice(0, 5),
+    };
+    const nextProducts = products.map((prod) => ({
+      ...prod,
+      price: (priceDrafts[prod.id] || '').trim().slice(0, 40),
+      updatedAt: new Date().toISOString(),
+    }));
 
-      // Save each product's price (creates in Firestore if still using defaults)
-      for (const prod of products) {
-        const ref = doc(db, 'products', prod.id);
-        const newPrice = (priceDrafts[prod.id] || '').trim().slice(0, 40);
-        if (hasFirestoreProducts) {
-          batch.update(ref, {
-            price: newPrice,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          batch.set(ref, {
-            name: prod.name,
-            category: prod.category,
-            colours: prod.colours,
-            size: prod.size,
-            materials: prod.materials,
-            details: prod.details,
-            imageUrl: prod.imageUrl,
-            price: newPrice,
-            featured: prod.featured,
-            inStock: prod.inStock,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-      await batch.commit();
-      showToast('All prices & storefront pricing mode saved!');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'products');
-    } finally {
-      setSavingPrices(false);
-    }
+    const [savedSettings, savedProducts] = await Promise.all([
+      saveAdminSettings(adminToken, nextSettings),
+      saveAdminProducts(adminToken, nextProducts),
+    ]);
+    onSettingsChange(savedSettings);
+    onProductsChange(savedProducts);
+    setSavingPrices(false);
+    showToast('All prices & storefront pricing mode saved!');
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
-    try {
-      await setDoc(doc(db, 'settings', 'public'), {
-        tamEmail: (settingsDraft.tamEmail || '').trim().slice(0, 160),
-        domain: (settingsDraft.domain || 'tamsdreamworld.com').trim().slice(0, 120),
-        announcementText: (
-          settingsDraft.announcementText || "✦ ENTER TAMRA'S DREAM WORLD ✦"
-        )
-          .trim()
-          .slice(0, 160),
-        aboutStory: (settingsDraft.aboutStory || '').slice(0, 3000),
-        aboutPhotoUrl: settingsDraft.aboutPhotoUrl || '',
-        logoUrl: settingsDraft.logoUrl || '',
-        enableRealPrices: settingsDraft.enableRealPrices,
-        currencySymbol: (settingsDraft.currencySymbol || '$').trim().slice(0, 5),
-        updatedAt: serverTimestamp(),
-      });
-      showToast('Store settings saved & live across the website!');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'settings/public');
-    } finally {
-      setSavingSettings(false);
-    }
+    const nextSettings: StoreSettings = {
+      ...settingsDraft,
+      tamEmail: (settingsDraft.tamEmail || '').trim().slice(0, 160),
+      domain: (settingsDraft.domain || 'tamsdreamworld.com').trim().slice(0, 120),
+      announcementText: (
+        settingsDraft.announcementText || "✦ ENTER TAM'S DREAM WORLD ✦"
+      )
+        .trim()
+        .slice(0, 160),
+      aboutStory: (settingsDraft.aboutStory || '').slice(0, 3000),
+      currencySymbol: (settingsDraft.currencySymbol || '$').trim().slice(0, 5),
+    };
+    const saved = await saveAdminSettings(adminToken, nextSettings);
+    onSettingsChange(saved);
+    setSavingSettings(false);
+    showToast('Store settings saved & live across the website!');
   };
 
   const handleUpdateOrder = async (
     orderId: string,
     patch: { status?: OrderStatus; isReadByAdmin?: boolean; adminNotes?: string },
   ) => {
-    try {
-      await updateDoc(doc(db, 'orders', orderId), {
-        ...patch,
-        updatedAt: serverTimestamp(),
-      });
-      showToast('Order updated.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
-    }
+    const updated = await updateAdminOrder(adminToken, orderId, patch);
+    onOrdersChange(updated);
+    showToast('Order updated.');
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    try {
-      await deleteDoc(doc(db, 'orders', orderId));
-      showToast('Order deleted.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `orders/${orderId}`);
-    }
+    const updated = await deleteAdminOrder(adminToken, orderId);
+    onOrdersChange(updated);
+    showToast('Order deleted.');
   };
 
   const handleUpdateMessage = async (
     messageId: string,
     patch: { status?: 'new' | 'replied' | 'archived'; isReadByAdmin?: boolean },
   ) => {
-    try {
-      await updateDoc(doc(db, 'messages', messageId), {
-        ...patch,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `messages/${messageId}`);
-    }
+    const updated = await updateAdminMessage(adminToken, messageId, patch);
+    onMessagesChange(updated);
   };
 
   const handleDeleteMessage = async (messageId: string) => {
-    try {
-      await deleteDoc(doc(db, 'messages', messageId));
-      showToast('Message removed.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `messages/${messageId}`);
-    }
+    const updated = await deleteAdminMessage(adminToken, messageId);
+    onMessagesChange(updated);
+    showToast('Message removed.');
   };
 
   const handleCheckCloudflareDns = async () => {
@@ -503,13 +405,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         fetch(`/api/dns/lookup?domain=${encodeURIComponent(target)}`),
         fetch(`/api/domain/probe?domain=${encodeURIComponent(target)}`),
       ]);
-      const dnsJson = await dnsRes.json();
-      const probeJson = await probeRes.json();
-      if (!dnsRes.ok) {
-        setCfError(dnsJson.error || 'Unable to query DNS.');
+      const dnsContentType = dnsRes.headers.get('content-type') || '';
+      if (!dnsContentType.includes('application/json')) {
+        setCfError(
+          'Live DNS probe is available from your AI Studio studio preview server.',
+        );
       } else {
-        setDnsResult(dnsJson);
-        setProbeResult(probeJson);
+        const dnsJson = await dnsRes.json();
+        const probeJson = await probeRes.json();
+        if (!dnsRes.ok) {
+          setCfError(dnsJson.error || 'Unable to query DNS.');
+        } else {
+          setDnsResult(dnsJson);
+          setProbeResult(probeJson);
+        }
       }
     } catch (err) {
       setCfError(
@@ -525,15 +434,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setDeployNotice('');
     setPushingGh(true);
     try {
-      const idToken = user ? await user.getIdToken() : '';
       const res = await fetch('/api/deploy/github-push', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          Authorization: `Bearer ${adminToken}`,
         },
         body: JSON.stringify({ repoName: ghRepoName.trim() || 'tamras-dream-world' }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setCfError('Run GitHub Push from the AI Studio workspace preview.');
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setCfError(json.error || 'GitHub push failed.');
@@ -554,15 +467,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setDeployNotice('');
     setPublishingCf(true);
     try {
-      const idToken = user ? await user.getIdToken() : '';
       const res = await fetch('/api/deploy/cloudflare-publish', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          Authorization: `Bearer ${adminToken}`,
         },
         body: JSON.stringify({ projectName: 'tamras-dream-world' }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setCfError('Run Cloudflare Publish from the AI Studio workspace preview.');
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setCfError(json.error || 'Cloudflare publish failed.');
@@ -593,25 +510,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
             <div>
               <h2 className="font-display font-black uppercase text-lg sm:text-2xl heading-cosmic">
-                Tamra&apos;s Admin Panel
+                Tam&apos;s Admin Panel
               </h2>
               <p className="text-xs text-[#7CF2C0]">
-                {isAdmin
-                  ? `Signed in as ${user?.email}`
-                  : 'Protected Studio Dashboard — Customers Cannot Access'}
+                {isUnlocked
+                  ? 'Studio Dashboard Unlocked'
+                  : 'Enter Your 8-Digit Admin Passcode'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            {user && (
+            {isUnlocked && (
               <button
                 type="button"
-                onClick={() => signOutAdmin()}
+                onClick={handleLock}
                 className="px-3.5 py-2 rounded-full bg-white/5 border border-white/15 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase text-[#E9D5FF] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                Sign Out
+                Lock
               </button>
             )}
             <button
@@ -625,45 +542,101 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         </div>
 
-        {/* Auth Gate if not Admin */}
-        {!isAdmin ? (
-          <div className="p-8 sm:p-14 text-center max-w-lg mx-auto space-y-6">
-            <div className="mx-auto w-16 h-16 rounded-full bg-[#FFD166]/15 border border-[#FFD166] flex items-center justify-center shadow-[0_0_28px_rgba(255,209,102,0.35)]">
-              <ShieldCheck className="w-8 h-8 text-[#FFD166]" />
+        {/* Cosmic Neon Keypad Lock Screen */}
+        {!isUnlocked ? (
+          <div className="p-6 sm:p-10 text-center max-w-sm mx-auto w-full space-y-6 my-auto">
+            <div className="space-y-2">
+              <div className="mx-auto w-14 h-14 rounded-full bg-[#FFD166]/15 border border-[#FFD166] flex items-center justify-center shadow-[0_0_24px_rgba(255,209,102,0.35)]">
+                <ShieldCheck className="w-7 h-7 text-[#FFD166]" />
+              </div>
+              <h3 className="font-display font-black uppercase text-2xl heading-cosmic">
+                Enter Admin Code
+              </h3>
+              <p className="text-xs sm:text-sm text-[#E9D5FF]">
+                Tap your 8-digit studio passcode on the keypad below.
+              </p>
             </div>
-            <h3 className="font-display font-black uppercase text-2xl sm:text-3xl heading-cosmic">
-              Store Owner Sign-In
-            </h3>
-            <p className="text-sm sm:text-base text-[#E9D5FF] leading-relaxed">
-              Sign in with your authorized owner Google account (
-              <span className="text-[#00D4FF] font-semibold">
-                {BOOTSTRAPPED_ADMIN_EMAIL}
-              </span>
-              ) to manage products, update prices, upload photos &amp; logo, and view
-              real-time customer orders.
-            </p>
 
-            {user && !isAdmin && (
-              <div className="rounded-2xl bg-[#FF2E9A]/20 border border-[#FF2E9A] p-4 text-sm text-white">
-                Signed in as <strong>{user.email}</strong>, which is not on the store
-                admin list. Sign out and sign in with {BOOTSTRAPPED_ADMIN_EMAIL}.
+            {/* 8 Glowing Passcode Dots */}
+            <div
+              aria-label={`Passcode digits entered: ${pinInput.length} of 8`}
+              className="flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-[#070312]/90 border border-[#00D4FF]/45 shadow-[inset_0_0_18px_rgba(0,212,255,0.16)]"
+            >
+              {Array.from({ length: 8 }).map((_, idx) => {
+                const filled = idx < pinInput.length;
+                return (
+                  <span
+                    key={idx}
+                    className={`w-4 h-4 rounded-full transition-all duration-150 ${
+                      filled
+                        ? 'bg-gradient-to-br from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] scale-110 shadow-[0_0_14px_rgba(0,255,157,0.85)]'
+                        : 'bg-white/10 border border-white/25'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+
+            {pinError && (
+              <div className="rounded-2xl bg-[#FF2E9A]/20 border border-[#FF2E9A] px-4 py-2.5 text-xs sm:text-sm text-white font-semibold">
+                {pinError}
               </div>
             )}
 
-            {authError && (
-              <div className="rounded-2xl bg-[#FF2E9A]/20 border border-[#FF2E9A] p-3 text-sm text-white">
-                {authError}
-              </div>
-            )}
+            {/* Numeric 3x4 Keypad */}
+            <div className="grid grid-cols-3 gap-3">
+              {KEYPAD_KEYS.map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  disabled={verifyingPin}
+                  onClick={() => handleDigitPress(digit)}
+                  className="h-16 rounded-2xl bg-white/5 hover:bg-[#FF2E9A]/20 active:scale-95 border border-[#7B2FFF]/55 hover:border-[#00D4FF] font-display font-black text-2xl text-white shadow-[0_0_16px_rgba(123,47,255,0.2)] transition-all cursor-pointer select-none"
+                >
+                  {digit}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                disabled={verifyingPin}
+                onClick={() => {
+                  setPinInput('');
+                  setPinError('');
+                }}
+                className="h-16 rounded-2xl bg-white/5 hover:bg-[#FF2E9A]/20 active:scale-95 border border-[#FF2E9A]/45 font-display font-extrabold uppercase text-xs tracking-wider text-[#FF6FB5] transition-all cursor-pointer select-none"
+              >
+                Clear
+              </button>
+
+              <button
+                type="button"
+                disabled={verifyingPin}
+                onClick={() => handleDigitPress('0')}
+                className="h-16 rounded-2xl bg-white/5 hover:bg-[#00D4FF]/20 active:scale-95 border border-[#7B2FFF]/55 hover:border-[#00D4FF] font-display font-black text-2xl text-white shadow-[0_0_16px_rgba(123,47,255,0.2)] transition-all cursor-pointer select-none"
+              >
+                0
+              </button>
+
+              <button
+                type="button"
+                disabled={verifyingPin}
+                onClick={() => setPinInput((prev) => prev.slice(0, -1))}
+                aria-label="Backspace"
+                className="h-16 rounded-2xl bg-white/5 hover:bg-[#00FF9D]/15 active:scale-95 border border-[#00D4FF]/45 flex items-center justify-center text-[#00D4FF] transition-all cursor-pointer select-none"
+              >
+                <Delete className="w-6 h-6" />
+              </button>
+            </div>
 
             <button
               type="button"
-              disabled={signingIn}
-              onClick={handleGoogleSignIn}
-              className="btn-neon-primary w-full sm:w-auto px-8 text-sm"
+              disabled={verifyingPin || pinInput.length === 0}
+              onClick={() => void submitPin(pinInput)}
+              className="btn-neon-primary w-full text-sm disabled:opacity-50"
             >
               <Lock className="w-4 h-4" />
-              {signingIn ? 'Opening Google Sign-In...' : 'Unlock Admin With Google'}
+              {verifyingPin ? 'Checking Code...' : 'Unlock Admin Panel'}
             </button>
           </div>
         ) : (
@@ -776,16 +749,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* TAB 1: ORDERS */}
               {activeTab === 'orders' && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display font-black uppercase text-xl text-white">
-                      Incoming Orders &amp; Custom Requests ({orders.length})
-                    </h3>
-                  </div>
+                  <h3 className="font-display font-black uppercase text-xl text-white">
+                    Incoming Orders &amp; Custom Requests ({orders.length})
+                  </h3>
 
                   {orders.length === 0 ? (
                     <div className="rounded-3xl bg-white/5 border border-white/10 p-10 text-center text-[#E9D5FF]">
                       No orders yet. When a shopper submits a normal or custom order, it
-                      appears here in real time!
+                      appears here immediately!
                     </div>
                   ) : (
                     orders.map((ord) => (
@@ -869,7 +840,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           </div>
                         </div>
 
-                        {/* Items inside Order */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           {ord.items.map((it, idx) => (
                             <div
@@ -921,37 +891,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         Manage Shop Catalogue ({products.length})
                       </h3>
                       <p className="text-xs text-[#E9D5FF]">
-                        Add new pieces, swap photos, or edit specs. Changes appear
+                        Add new pieces, swap photos, or edit specs. Changes reflect
                         immediately in the Shop!
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2.5">
-                      {!hasFirestoreProducts && (
-                        <button
-                          type="button"
-                          disabled={seeding}
-                          onClick={seedStarterCatalogue}
-                          className="btn-neon-blue text-xs px-5 min-h-[42px]"
-                        >
-                          <Sparkles className="w-4 h-4" />
-                          {seeding ? 'Syncing...' : 'Save Starter Pieces To DB'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProductForm(EMPTY_PRODUCT_FORM);
-                          setShowProductForm(true);
-                        }}
-                        className="btn-neon-green text-xs px-5 min-h-[42px]"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Add New Product
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProductForm(EMPTY_PRODUCT_FORM);
+                        setShowProductForm(true);
+                      }}
+                      className="btn-neon-green text-xs px-5 min-h-[42px]"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add New Product
+                    </button>
                   </div>
 
-                  {/* Product Create/Edit Form */}
                   {showProductForm && (
                     <form
                       onSubmit={handleSaveProduct}
@@ -1046,7 +1002,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         className="cosmic-input"
                       />
 
-                      {/* Photo Upload or URL */}
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                         <div className="sm:col-span-5">
                           <label className="btn-neon-outline w-full text-xs cursor-pointer">
@@ -1094,7 +1049,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </form>
                   )}
 
-                  {/* Product List */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {products.map((prod) => (
                       <div
@@ -1143,16 +1097,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
-                          {hasFirestoreProducts && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteProduct(prod.id)}
-                              className="p-2 rounded-full bg-[#FF2E9A]/20 text-[#FF6FB5] hover:bg-[#FF2E9A]/35 cursor-pointer"
-                              aria-label="Delete product"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProduct(prod.id)}
+                            className="p-2 rounded-full bg-[#FF2E9A]/20 text-[#FF6FB5] hover:bg-[#FF2E9A]/35 cursor-pointer"
+                            aria-label="Delete product"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -1202,7 +1154,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Single Table for Editing All Prices In One Place */}
                   <div className="rounded-3xl bg-white/5 border border-white/15 overflow-hidden">
                     <div className="divide-y divide-white/10">
                       {products.map((prod) => (
@@ -1286,7 +1237,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               </p>
                               <a
                                 href={`mailto:${msg.senderEmail}?subject=${encodeURIComponent(
-                                  "Re: Your message to Tamra's Dream World",
+                                  "Re: Your message to Tam's Dream World",
                                 )}`}
                                 className="text-xs text-[#00D4FF] hover:underline"
                               >
@@ -1326,7 +1277,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     )}
                   </div>
 
-                  {/* Dream Club Subscribers */}
                   <div className="lg:col-span-4 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-display font-black uppercase text-lg text-[#00FF9D]">
@@ -1368,7 +1318,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               )}
 
-              {/* TAB 5: STORE SETTINGS (TAM'S EMAIL, LOGO UPLOAD, ABOUT STORY) */}
+              {/* TAB 5: STORE SETTINGS */}
               {activeTab === 'settings' && (
                 <form onSubmit={handleSaveSettings} className="space-y-6 max-w-3xl">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1419,7 +1369,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     />
                   </div>
 
-                  {/* 1-Click Exact Brand Logo Upload */}
                   <div className="rounded-2xl bg-white/5 border border-[#FFD166]/45 p-5 space-y-3">
                     <p className="font-display font-extrabold uppercase text-xs tracking-wider text-[#FFD166]">
                       Upload Your Exact Brand Logo (Updates Navbar, Hero, About, Checkout &amp; Footer)
@@ -1449,7 +1398,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* About Tam Story + Photo */}
                   <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/45 p-5 space-y-4">
                     <div className="space-y-1.5">
                       <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]">
@@ -1505,7 +1453,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </form>
               )}
 
-              {/* TAB 6: CLOUDFLARE & DOMAIN CHECKER */}
+              {/* TAB 6: CLOUDFLARE & DOMAIN */}
               {activeTab === 'cloudflare' && (
                 <div className="space-y-6 max-w-4xl">
                   <div className="rounded-3xl bg-white/5 border border-[#00D4FF]/50 p-6 space-y-4">

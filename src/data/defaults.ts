@@ -11,7 +11,7 @@ export const DEFAULT_LOGO_URL = logoImg;
 export const DEFAULT_SETTINGS: StoreSettings = {
   tamEmail: '',
   domain: 'tamsdreamworld.com',
-  announcementText: "✦ ENTER TAMRA'S DREAM WORLD ✦",
+  announcementText: "✦ ENTER TAM'S DREAM WORLD ✦",
   aboutStory: '',
   aboutPhotoUrl: '',
   logoUrl: '',

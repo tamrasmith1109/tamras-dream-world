@@ -1,0 +1,459 @@
+import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from '../data/defaults';
+import type {
+  MessageRecord,
+  OrderRecord,
+  OrderStatus,
+  Product,
+  StoreSettings,
+  SubscriberRecord,
+} from '../types';
+
+const LS_KEYS = {
+  products: 'tdw_products_v2',
+  settings: 'tdw_settings_v2',
+  orders: 'tdw_orders_v2',
+  messages: 'tdw_messages_v2',
+  subscribers: 'tdw_subscribers_v2',
+};
+
+const PASSCODE_SALT = 'tdw_cosmic_salt_v1_2026';
+const FALLBACK_PASSCODE_DIGEST =
+  '040c7c348516a9886eaab80686ae14d9b246115d4bab642befa998e90627d795';
+
+function readLocal<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+async function fetchJsonSafe(
+  url: string,
+  options?: RequestInit,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+  try {
+    const res = await fetch(url, options);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return { ok: false, status: res.status, data: null };
+    }
+    const data = (await res.json()) as Record<string, unknown>;
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Verifies the Admin keypad code against the backend when available,
+ * and falls back cleanly to salted SHA-256 verification on static Cloudflare Pages.
+ */
+export async function verifyKeypadPasscode(
+  code: string,
+): Promise<{ ok: boolean; token: string; error?: string }> {
+  const cleaned = code.trim();
+  const res = await fetchJsonSafe('/api/admin/unlock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: cleaned }),
+  });
+
+  if (res.data) {
+    if (res.ok && res.data.ok && typeof res.data.token === 'string') {
+      return { ok: true, token: res.data.token };
+    }
+    return {
+      ok: false,
+      token: '',
+      error:
+        typeof res.data.error === 'string'
+          ? res.data.error
+          : 'Incorrect passcode.',
+    };
+  }
+
+  // Static Cloudflare Pages fallback (no Express backend at /api/*)
+  const digest = await sha256Hex(`${PASSCODE_SALT}:${cleaned}`);
+  if (digest === FALLBACK_PASSCODE_DIGEST) {
+    return { ok: true, token: 'static_session' };
+  }
+  return { ok: false, token: '', error: 'Incorrect passcode. Please try again.' };
+}
+
+export async function lockAdminSession(token: string): Promise<void> {
+  if (!token || token === 'static_session') return;
+  await fetchJsonSafe('/api/admin/lock', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
+  const merged: StoreSettings = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  if (
+    !merged.announcementText ||
+    merged.announcementText.trim().toUpperCase() ===
+      "✦ ENTER TAMRA'S DREAM WORLD ✦"
+  ) {
+    merged.announcementText = DEFAULT_SETTINGS.announcementText;
+  }
+  return merged;
+}
+
+export async function loadPublicStore(): Promise<{
+  products: Product[];
+  settings: StoreSettings;
+}> {
+  const localProducts = readLocal<Product[] | null>(LS_KEYS.products, null);
+  const localSettings = readLocal<StoreSettings | null>(LS_KEYS.settings, null);
+
+  const res = await fetchJsonSafe('/api/store/public');
+  if (res.ok && res.data) {
+    const serverProducts = Array.isArray(res.data.products)
+      ? (res.data.products as Product[])
+      : null;
+    const serverSettings =
+      res.data.settings && typeof res.data.settings === 'object'
+        ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
+        : null;
+
+    const products = serverProducts || localProducts || DEFAULT_PRODUCTS;
+    const settings = serverSettings || normalizeSettings(localSettings);
+    writeLocal(LS_KEYS.products, products);
+    writeLocal(LS_KEYS.settings, settings);
+    return { products, settings };
+  }
+
+  return {
+    products: localProducts || DEFAULT_PRODUCTS,
+    settings: normalizeSettings(localSettings),
+  };
+}
+
+export async function loadAdminStore(token: string): Promise<{
+  products: Product[];
+  settings: StoreSettings;
+  orders: OrderRecord[];
+  messages: MessageRecord[];
+  subscribers: SubscriberRecord[];
+}> {
+  const res = await fetchJsonSafe('/api/store/admin', {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (res.ok && res.data) {
+    const products = Array.isArray(res.data.products)
+      ? (res.data.products as Product[])
+      : readLocal<Product[]>(LS_KEYS.products, DEFAULT_PRODUCTS);
+    const settings =
+      res.data.settings && typeof res.data.settings === 'object'
+        ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
+        : normalizeSettings(readLocal<StoreSettings | null>(LS_KEYS.settings, null));
+    const orders = Array.isArray(res.data.orders)
+      ? (res.data.orders as OrderRecord[])
+      : [];
+    const messages = Array.isArray(res.data.messages)
+      ? (res.data.messages as MessageRecord[])
+      : [];
+    const subscribers = Array.isArray(res.data.subscribers)
+      ? (res.data.subscribers as SubscriberRecord[])
+      : [];
+
+    writeLocal(LS_KEYS.products, products);
+    writeLocal(LS_KEYS.settings, settings);
+    writeLocal(LS_KEYS.orders, orders);
+    writeLocal(LS_KEYS.messages, messages);
+    writeLocal(LS_KEYS.subscribers, subscribers);
+    return { products, settings, orders, messages, subscribers };
+  }
+
+  return {
+    products: readLocal<Product[]>(LS_KEYS.products, DEFAULT_PRODUCTS),
+    settings: normalizeSettings(
+      readLocal<Partial<StoreSettings> | null>(LS_KEYS.settings, null),
+    ),
+    orders: readLocal<OrderRecord[]>(LS_KEYS.orders, []),
+    messages: readLocal<MessageRecord[]>(LS_KEYS.messages, []),
+    subscribers: readLocal<SubscriberRecord[]>(LS_KEYS.subscribers, []),
+  };
+}
+
+export async function saveAdminProducts(
+  token: string,
+  products: Product[],
+): Promise<Product[]> {
+  writeLocal(LS_KEYS.products, products);
+  await fetchJsonSafe('/api/store/admin/products', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ products }),
+  });
+  return products;
+}
+
+export async function saveAdminSettings(
+  token: string,
+  settings: StoreSettings,
+): Promise<StoreSettings> {
+  writeLocal(LS_KEYS.settings, settings);
+  await fetchJsonSafe('/api/store/admin/settings', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ settings }),
+  });
+  return settings;
+}
+
+export async function submitOrder(
+  order: Omit<OrderRecord, 'createdAt' | 'updatedAt'>,
+): Promise<OrderRecord> {
+  const record: OrderRecord = {
+    ...order,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const existing = readLocal<OrderRecord[]>(LS_KEYS.orders, []);
+  writeLocal(LS_KEYS.orders, [record, ...existing].slice(0, 500));
+
+  await fetchJsonSafe('/api/store/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  });
+
+  return record;
+}
+
+export async function updateAdminOrder(
+  token: string,
+  orderId: string,
+  patch: { status?: OrderStatus; isReadByAdmin?: boolean; adminNotes?: string },
+): Promise<OrderRecord[]> {
+  const existing = readLocal<OrderRecord[]>(LS_KEYS.orders, []);
+  const updated = existing.map((o) =>
+    o.id === orderId ? { ...o, ...patch, updatedAt: new Date().toISOString() } : o,
+  );
+  writeLocal(LS_KEYS.orders, updated);
+
+  const res = await fetchJsonSafe(`/api/store/admin/orders/${encodeURIComponent(orderId)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(patch),
+  });
+
+  if (res.ok && res.data && Array.isArray(res.data.orders)) {
+    const serverOrders = res.data.orders as OrderRecord[];
+    writeLocal(LS_KEYS.orders, serverOrders);
+    return serverOrders;
+  }
+  return updated;
+}
+
+export async function deleteAdminOrder(
+  token: string,
+  orderId: string,
+): Promise<OrderRecord[]> {
+  const filtered = readLocal<OrderRecord[]>(LS_KEYS.orders, []).filter(
+    (o) => o.id !== orderId,
+  );
+  writeLocal(LS_KEYS.orders, filtered);
+
+  const res = await fetchJsonSafe(`/api/store/admin/orders/${encodeURIComponent(orderId)}`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (res.ok && res.data && Array.isArray(res.data.orders)) {
+    const serverOrders = res.data.orders as OrderRecord[];
+    writeLocal(LS_KEYS.orders, serverOrders);
+    return serverOrders;
+  }
+  return filtered;
+}
+
+export async function submitCustomerMessage(payload: {
+  senderName: string;
+  senderEmail: string;
+  body: string;
+}): Promise<MessageRecord> {
+  const record: MessageRecord = {
+    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    senderName: payload.senderName.trim().slice(0, 120),
+    senderEmail: payload.senderEmail.trim().slice(0, 160),
+    body: payload.body.trim().slice(0, 2500),
+    isReadByAdmin: false,
+    status: 'new',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const existing = readLocal<MessageRecord[]>(LS_KEYS.messages, []);
+  writeLocal(LS_KEYS.messages, [record, ...existing].slice(0, 500));
+
+  await fetchJsonSafe('/api/store/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  });
+
+  return record;
+}
+
+export async function updateAdminMessage(
+  token: string,
+  messageId: string,
+  patch: { status?: 'new' | 'replied' | 'archived'; isReadByAdmin?: boolean },
+): Promise<MessageRecord[]> {
+  const existing = readLocal<MessageRecord[]>(LS_KEYS.messages, []);
+  const updated = existing.map((m) =>
+    m.id === messageId
+      ? { ...m, ...patch, updatedAt: new Date().toISOString() }
+      : m,
+  );
+  writeLocal(LS_KEYS.messages, updated);
+
+  const res = await fetchJsonSafe(
+    `/api/store/admin/messages/${encodeURIComponent(messageId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(patch),
+    },
+  );
+
+  if (res.ok && res.data && Array.isArray(res.data.messages)) {
+    const serverMessages = res.data.messages as MessageRecord[];
+    writeLocal(LS_KEYS.messages, serverMessages);
+    return serverMessages;
+  }
+  return updated;
+}
+
+export async function deleteAdminMessage(
+  token: string,
+  messageId: string,
+): Promise<MessageRecord[]> {
+  const filtered = readLocal<MessageRecord[]>(LS_KEYS.messages, []).filter(
+    (m) => m.id !== messageId,
+  );
+  writeLocal(LS_KEYS.messages, filtered);
+
+  const res = await fetchJsonSafe(
+    `/api/store/admin/messages/${encodeURIComponent(messageId)}`,
+    {
+      method: 'DELETE',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    },
+  );
+
+  if (res.ok && res.data && Array.isArray(res.data.messages)) {
+    const serverMessages = res.data.messages as MessageRecord[];
+    writeLocal(LS_KEYS.messages, serverMessages);
+    return serverMessages;
+  }
+  return filtered;
+}
+
+export async function submitSubscriber(email: string): Promise<void> {
+  const cleaned = email.trim().toLowerCase().slice(0, 160);
+  const existing = readLocal<SubscriberRecord[]>(LS_KEYS.subscribers, []);
+  if (!existing.some((s) => s.email.toLowerCase() === cleaned)) {
+    writeLocal(LS_KEYS.subscribers, [
+      {
+        id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        email: cleaned,
+        createdAt: new Date().toISOString(),
+      },
+      ...existing,
+    ]);
+  }
+
+  await fetchJsonSafe('/api/store/subscribers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: cleaned }),
+  });
+}
+
+/**
+ * Triggers email notification to Tam via backend /api/notify,
+ * or directly via FormSubmit AJAX when running statically on Cloudflare Pages.
+ */
+export async function sendTamEmailNotification(payload: {
+  type: 'order' | 'custom_order' | 'message';
+  toEmail: string;
+  replyTo?: string;
+  subject: string;
+  summaryText: string;
+}): Promise<{ delivered: boolean }> {
+  const serverRes = await fetchJsonSafe('/api/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (serverRes.data && typeof serverRes.data.delivered === 'boolean') {
+    return { delivered: serverRes.data.delivered };
+  }
+
+  // Static Cloudflare Pages fallback via FormSubmit when Tam's email is set
+  const recipient = (payload.toEmail || '').trim();
+  if (recipient && recipient.includes('@')) {
+    try {
+      const formRes = await fetch(
+        `https://formsubmit.co/ajax/${encodeURIComponent(recipient)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            _subject: payload.subject,
+            _template: 'box',
+            _captcha: 'false',
+            ...(payload.replyTo ? { _replyto: payload.replyTo } : {}),
+            Type: payload.type.replace('_', ' ').toUpperCase(),
+            Details: payload.summaryText,
+          }),
+        },
+      );
+      return { delivered: formRes.ok };
+    } catch {
+      return { delivered: false };
+    }
+  }
+
+  return { delivered: false };
+}
