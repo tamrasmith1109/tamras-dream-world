@@ -1,0 +1,6 @@
+{
+  "name": "Tamra's Dream World",
+  "description": "Handmade cosmic sun catchers, dream catchers, and bespoke custom creations by Tamra. Browse the catalogue, build a custom piece, or message Tam directly.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

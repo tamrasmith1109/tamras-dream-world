@@ -1,0 +1,1726 @@
+import {execFile} from 'node:child_process';
+import dns from 'node:dns/promises';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+import dotenv from 'dotenv';
+import express, {type Request, type Response} from 'express';
+import nodemailer from 'nodemailer';
+
+dotenv.config();
+
+const execFileAsync = promisify(execFile);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
+const CF_DOH_URL = 'https://cloudflare-dns.com/dns-query';
+
+const HOSTNAME_REGEX =
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const CF_ID_REGEX = /^[a-f0-9]{32}$/i;
+const PAGES_PROJECT_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
+const ALLOWED_DNS_TYPES = new Set(['A', 'AAAA', 'CNAME', 'TXT', 'MX']);
+const ALLOWED_SSL_MODES = new Set(['off', 'flexible', 'full', 'strict']);
+
+function normalizeHostname(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase().replace(/\.$/, '');
+  if (!cleaned || net.isIP(cleaned) !== 0) return null;
+  if (
+    cleaned === 'localhost' ||
+    cleaned.endsWith('.local') ||
+    cleaned.endsWith('.internal') ||
+    cleaned.endsWith('.localhost')
+  ) {
+    return null;
+  }
+  return HOSTNAME_REGEX.test(cleaned) ? cleaned : null;
+}
+
+function isValidCfId(raw: unknown): raw is string {
+  return typeof raw === 'string' && CF_ID_REGEX.test(raw);
+}
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    if (
+      lower === '::' ||
+      lower === '::1' ||
+      lower.startsWith('fc') ||
+      lower.startsWith('fd') ||
+      lower.startsWith('fe80:') ||
+      lower.startsWith('::ffff:127.') ||
+      lower.startsWith('::ffff:10.') ||
+      lower.startsWith('::ffff:192.168.') ||
+      lower.startsWith('::ffff:169.254.')
+    ) {
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+interface CfApiResponse<T> {
+  success: boolean;
+  errors?: Array<{code: number; message: string}>;
+  messages?: Array<{code: number; message: string}>;
+  result: T;
+  result_info?: {
+    total_count?: number;
+  };
+}
+
+function cleanSecret(raw: string | undefined): string {
+  if (!raw) return '';
+  let val = raw.trim();
+  if (
+    (val.startsWith('"') && val.endsWith('"')) ||
+    (val.startsWith("'") && val.endsWith("'"))
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  if (val.toLowerCase().startsWith('bearer ')) {
+    val = val.slice(7).trim();
+  }
+  return val;
+}
+
+function getCfToken(): string {
+  return cleanSecret(
+    process.env.CLOUDFLARE_API_TOKEN ||
+      process.env.CF_API_TOKEN ||
+      process.env.CLOUDFLARE_TOKEN,
+  );
+}
+
+function getCfAccountIdEnv(): string {
+  return cleanSecret(
+    process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID,
+  );
+}
+
+function getGithubToken(): string {
+  const direct = cleanSecret(
+    process.env.GITHUB_TOKEN ||
+      process.env.GH_TOKEN ||
+      process.env.GITHUB_PAT ||
+      process.env.GITHUB_ACCESS_TOKEN,
+  );
+  if (direct) return direct;
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/^(github|gh)_.*token$/i.test(k) || /^github.*pat$/i.test(k)) {
+      const cleaned = cleanSecret(v);
+      if (cleaned) return cleaned;
+    }
+  }
+  return '';
+}
+
+async function cfRequest<T>(
+  endpoint: string,
+  options: {method?: string; body?: unknown} = {},
+): Promise<{ok: boolean; status: number; data: CfApiResponse<T> | null; error?: string}> {
+  const token = getCfToken();
+  if (!token) {
+    return {
+      ok: false,
+      status: 401,
+      data: null,
+      error: 'CLOUDFLARE_API_TOKEN is not configured on the server.',
+    };
+  }
+
+  try {
+    const response = await fetch(`${CF_API_BASE}${endpoint}`, {
+      method: options.method || 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const data = (await response.json()) as CfApiResponse<T>;
+    if (!response.ok || !data.success) {
+      const msg =
+        data?.errors?.map((e) => e.message).filter(Boolean).join('; ') ||
+        `Cloudflare API returned HTTP ${response.status}`;
+      return {ok: false, status: response.status, data, error: msg};
+    }
+
+    return {ok: true, status: response.status, data};
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      data: null,
+      error:
+        err instanceof Error
+          ? `Failed to reach Cloudflare API: ${err.message}`
+          : 'Failed to reach Cloudflare API.',
+    };
+  }
+}
+
+async function resolveAccountId(): Promise<string | null> {
+  const configured = getCfAccountIdEnv();
+  if (configured && isValidCfId(configured)) {
+    return configured;
+  }
+  const accountsRes = await cfRequest<Array<{id: string; name: string}>>(
+    '/accounts?per_page=5',
+  );
+  if (accountsRes.ok && Array.isArray(accountsRes.data?.result) && accountsRes.data.result[0]) {
+    return accountsRes.data.result[0].id;
+  }
+  return null;
+}
+
+async function verifyCfToken(): Promise<{
+  valid: boolean;
+  tokenType: 'user' | 'account' | 'zone_fallback' | 'none';
+  accountId: string | null;
+  accountName: string | null;
+  error?: string;
+}> {
+  const token = getCfToken();
+  if (!token) {
+    return {valid: false, tokenType: 'none', accountId: null, accountName: null};
+  }
+
+  const envAccountId = getCfAccountIdEnv();
+
+  // 1. Try User API Token verify endpoint
+  const userVerify = await cfRequest<{id: string; status: string}>('/user/tokens/verify');
+  if (userVerify.ok && userVerify.data?.result?.status === 'active') {
+    const accountsRes = await cfRequest<Array<{id: string; name: string}>>(
+      '/accounts?per_page=5',
+    );
+    const primary =
+      accountsRes.ok && Array.isArray(accountsRes.data?.result)
+        ? accountsRes.data.result[0]
+        : null;
+    return {
+      valid: true,
+      tokenType: 'user',
+      accountId: envAccountId || primary?.id || null,
+      accountName: primary?.name || null,
+    };
+  }
+
+  // 2. Try Account API Token verify endpoint (if account ID configured)
+  if (envAccountId && isValidCfId(envAccountId)) {
+    const acctVerify = await cfRequest<{id: string; status: string}>(
+      `/accounts/${envAccountId}/tokens/verify`,
+    );
+    if (acctVerify.ok && acctVerify.data?.result?.status === 'active') {
+      return {
+        valid: true,
+        tokenType: 'account',
+        accountId: envAccountId,
+        accountName: null,
+      };
+    }
+  }
+
+  // 3. Fallback: test direct /zones or /accounts call (works for scoped tokens)
+  const zonesProbe = await cfRequest<Array<{id: string; name: string; account?: {id: string; name: string}}>>(
+    '/zones?per_page=5',
+  );
+  if (zonesProbe.ok) {
+    const firstAcct = zonesProbe.data?.result?.[0]?.account;
+    return {
+      valid: true,
+      tokenType: 'zone_fallback',
+      accountId: envAccountId || firstAcct?.id || null,
+      accountName: firstAcct?.name || null,
+    };
+  }
+
+  return {
+    valid: false,
+    tokenType: 'none',
+    accountId: envAccountId || null,
+    accountName: null,
+    error: userVerify.error || zonesProbe.error || 'Token verification failed.',
+  };
+}
+
+let cachedFirebaseApiKey: string | null = null;
+async function getFirebaseApiKey(): Promise<string> {
+  if (cachedFirebaseApiKey !== null) return cachedFirebaseApiKey;
+  try {
+    const raw = await fs.readFile(path.join(__dirname, 'firebase-applet-config.json'), 'utf8');
+    const parsed = JSON.parse(raw) as {apiKey?: string};
+    cachedFirebaseApiKey = parsed.apiKey || '';
+  } catch {
+    cachedFirebaseApiKey = '';
+  }
+  return cachedFirebaseApiKey;
+}
+
+async function isAuthorizedAdminRequest(req: Request): Promise<boolean> {
+  // Allow direct unproxied loopback requests (only reachable inside container, never via external ingress)
+  const remote = req.socket.remoteAddress || '';
+  const hasForwarded = Boolean(req.headers['x-forwarded-for'] || req.headers['x-forwarded-host']);
+  if (
+    !hasForwarded &&
+    (remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1')
+  ) {
+    return true;
+  }
+
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) return false;
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) return false;
+
+  const apiKey = await getFirebaseApiKey();
+  if (!apiKey) return false;
+
+  try {
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({idToken}),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!lookupRes.ok) return false;
+    const data = (await lookupRes.json()) as {
+      users?: Array<{email?: string; emailVerified?: boolean}>;
+    };
+    const u = data.users?.[0];
+    return Boolean(
+      u && u.email === 'jamestuwairua77@gmail.com' && u.emailVerified === true,
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function ghRequest<T>(
+  endpoint: string,
+  options: {method?: string; body?: unknown} = {},
+): Promise<{ok: boolean; status: number; data: T | null; error?: string}> {
+  const token = getGithubToken();
+  if (!token) {
+    return {
+      ok: false,
+      status: 401,
+      data: null,
+      error: 'GITHUB_TOKEN is not configured in Secrets.',
+    };
+  }
+  try {
+    const res = await fetch(`https://api.github.com${endpoint}`, {
+      method: options.method || 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'TamrasDreamWorld-Deployer',
+        'Content-Type': 'application/json',
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(20000),
+    });
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    if (!res.ok) {
+      const msg =
+        (json && typeof json === 'object' && 'message' in json
+          ? String((json as {message: unknown}).message)
+          : '') || `GitHub API returned HTTP ${res.status}`;
+      return {ok: false, status: res.status, data: json as T | null, error: msg};
+    }
+    return {ok: true, status: res.status, data: json as T};
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      data: null,
+      error: err instanceof Error ? err.message : 'Failed to reach GitHub API.',
+    };
+  }
+}
+
+async function collectRepoFiles(
+  dir: string,
+  baseDir: string,
+): Promise<Array<{relPath: string; absPath: string}>> {
+  const entries = await fs.readdir(dir, {withFileTypes: true});
+  const results: Array<{relPath: string; absPath: string}> = [];
+  const skipNames = new Set([
+    'node_modules',
+    'dist',
+    '.git',
+    '.env',
+    '.env.local',
+    'tamra_x5f_dream_x5f_world_x5f_theme__1__c34edc8c.html',
+  ]);
+  for (const entry of entries) {
+    if (skipNames.has(entry.name)) continue;
+    const absPath = path.join(dir, entry.name);
+    const relPath = path.relative(baseDir, absPath).split(path.sep).join('/');
+    if (entry.isDirectory()) {
+      results.push(...(await collectRepoFiles(absPath, baseDir)));
+    } else if (entry.isFile()) {
+      results.push({relPath, absPath});
+    }
+  }
+  return results;
+}
+
+interface DohAnswer {
+  name: string;
+  type: number;
+  TTL: number;
+  data: string;
+}
+
+interface DohJson {
+  Status: number;
+  Answer?: DohAnswer[];
+}
+
+async function queryDoh(domain: string, type: string): Promise<DohAnswer[]> {
+  const url = new URL(CF_DOH_URL);
+  url.searchParams.set('name', domain);
+  url.searchParams.set('type', type);
+
+  const res = await fetch(url.toString(), {
+    headers: {Accept: 'application/dns-json'},
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) {
+    throw new Error(`DNS-over-HTTPS query failed with HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as DohJson;
+  return Array.isArray(json.Answer) ? json.Answer : [];
+}
+
+function getRootDomain(hostname: string): string {
+  const parts = hostname.split('.');
+  if (parts.length <= 2) return hostname;
+  return parts.slice(-2).join('.');
+}
+
+async function createApp() {
+  const app = express();
+  app.use(express.json({limit: '256kb'}));
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({status: 'ok'});
+  });
+
+  // Simple per-IP rate limiter for email notification route (max 15 requests / 10 mins)
+  const notifyHits = new Map<string, {count: number; resetAt: number}>();
+  function allowNotify(ip: string): boolean {
+    const now = Date.now();
+    const existing = notifyHits.get(ip);
+    if (!existing || now > existing.resetAt) {
+      notifyHits.set(ip, {count: 1, resetAt: now + 10 * 60 * 1000});
+      return true;
+    }
+    if (existing.count >= 15) return false;
+    existing.count += 1;
+    return true;
+  }
+
+  function escapeHtml(raw: unknown): string {
+    return String(raw ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  // Real email notifications for Orders, Custom Orders, and Customer Messages to Tam
+  app.post('/api/notify', async (req: Request, res: Response) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!allowNotify(clientIp)) {
+      res.status(429).json({
+        delivered: false,
+        method: 'rate_limited',
+        note: 'Too many requests. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+
+    const type = typeof req.body?.type === 'string' ? req.body.type : '';
+    if (!['order', 'custom_order', 'message'].includes(type)) {
+      res.status(400).json({delivered: false, error: 'Invalid notification type.'});
+      return;
+    }
+
+    const requestedTo =
+      typeof req.body?.toEmail === 'string' ? req.body.toEmail.trim() : '';
+    const envTo = (process.env.TAM_EMAIL || '').trim();
+    const recipient = EMAIL_REGEX.test(requestedTo)
+      ? requestedTo
+      : EMAIL_REGEX.test(envTo)
+        ? envTo
+        : '';
+
+    const subject =
+      typeof req.body?.subject === 'string' && req.body.subject.trim()
+        ? req.body.subject.trim().slice(0, 180)
+        : "New Alert — Tamra's Dream World";
+    const summaryText =
+      typeof req.body?.summaryText === 'string'
+        ? req.body.summaryText.trim().slice(0, 5000)
+        : '';
+    const replyTo =
+      typeof req.body?.replyTo === 'string' && EMAIL_REGEX.test(req.body.replyTo.trim())
+        ? req.body.replyTo.trim()
+        : undefined;
+
+    if (!summaryText) {
+      res.status(400).json({delivered: false, error: 'Missing notification content.'});
+      return;
+    }
+
+    if (!recipient) {
+      res.json({
+        delivered: false,
+        method: 'saved_only',
+        note: 'Saved in Admin Dashboard. Add Tam’s email in Admin Settings (or TAM_EMAIL secret) to receive instant email alerts.',
+      });
+      return;
+    }
+
+    const htmlBody = `
+      <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; background:#070312; color:#F5EBFF; padding:24px; border-radius:16px; border:1px solid #FF2E9A;">
+        <h2 style="margin:0 0 12px; color:#00D4FF; letter-spacing:0.06em; text-transform:uppercase;">${escapeHtml(subject)}</h2>
+        <pre style="white-space:pre-wrap; font-family:inherit; font-size:14px; line-height:1.6; color:#FFFFFF; background:#120826; padding:16px; border-radius:12px; border:1px solid #7B2FFF;">${escapeHtml(summaryText)}</pre>
+        <p style="margin-top:16px; font-size:12px; color:#7CF2C0;">Tamra's Dream World • tamsdreamworld.com</p>
+      </div>
+    `;
+
+    // 1. Try Resend API if configured
+    const resendKey = (process.env.RESEND_API_KEY || '').trim();
+    if (resendKey) {
+      try {
+        const fromAddress =
+          (process.env.RESEND_FROM || '').trim() ||
+          "Tamra's Dream World <onboarding@resend.dev>";
+        const resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [recipient],
+            subject,
+            text: summaryText,
+            html: htmlBody,
+            ...(replyTo ? {reply_to: replyTo} : {}),
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (resendRes.ok) {
+          res.json({
+            delivered: true,
+            method: 'resend',
+            note: `Email notification sent to ${recipient}.`,
+          });
+          return;
+        }
+      } catch (err) {
+        console.error('Resend notification failed:', err);
+      }
+    }
+
+    // 2. Try SMTP via Nodemailer if configured
+    const smtpHost = (process.env.SMTP_HOST || '').trim();
+    const smtpUser = (process.env.SMTP_USER || '').trim();
+    const smtpPass = (process.env.SMTP_PASS || '').trim();
+    if (smtpHost && smtpUser && smtpPass) {
+      try {
+        const smtpPort = Number(process.env.SMTP_PORT) || 587;
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: {user: smtpUser, pass: smtpPass},
+        });
+        await transporter.sendMail({
+          from: (process.env.SMTP_FROM || '').trim() || smtpUser,
+          to: recipient,
+          replyTo,
+          subject,
+          text: summaryText,
+          html: htmlBody,
+        });
+        res.json({
+          delivered: true,
+          method: 'smtp',
+          note: `Email notification sent to ${recipient}.`,
+        });
+        return;
+      } catch (err) {
+        console.error('SMTP notification failed:', err);
+      }
+    }
+
+    // 3. Fallback: Zero-config FormSubmit AJAX relay directly to Tam's email
+    try {
+      const origin = (process.env.APP_URL || 'https://tamsdreamworld.com').trim();
+      const formRes = await fetch(
+        `https://formsubmit.co/ajax/${encodeURIComponent(recipient)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Origin: origin,
+            Referer: origin,
+          },
+          body: JSON.stringify({
+            _subject: subject,
+            _template: 'box',
+            _captcha: 'false',
+            ...(replyTo ? {_replyto: replyTo} : {}),
+            Type: type.replace('_', ' ').toUpperCase(),
+            Details: summaryText,
+          }),
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (formRes.ok) {
+        res.json({
+          delivered: true,
+          method: 'formsubmit',
+          note: `Email alert dispatched to ${recipient}.`,
+        });
+        return;
+      }
+    } catch (err) {
+      console.error('FormSubmit relay failed:', err);
+    }
+
+    res.json({
+      delivered: false,
+      method: 'saved_only',
+      note: 'Saved securely in Admin Dashboard. Configure RESEND_API_KEY or SMTP secrets for guaranteed inbox delivery.',
+    });
+  });
+
+  // Public live DNS lookup via Cloudflare DoH
+  app.get('/api/dns/lookup', async (req: Request, res: Response) => {
+    const domain = normalizeHostname(req.query.domain);
+    if (!domain) {
+      res.status(400).json({
+        error: 'Enter a valid public domain name (e.g. example.com or app.example.com).',
+      });
+      return;
+    }
+
+    const rootDomain = getRootDomain(domain);
+    const nsTarget = rootDomain;
+
+    try {
+      const [nsAnswers, aAnswers, aaaaAnswers, cnameAnswers, txtAnswers, mxAnswers] =
+        await Promise.all([
+          queryDoh(nsTarget, 'NS'),
+          queryDoh(domain, 'A'),
+          queryDoh(domain, 'AAAA'),
+          queryDoh(domain, 'CNAME'),
+          queryDoh(domain, 'TXT'),
+          queryDoh(rootDomain, 'MX'),
+        ]);
+
+      const nameservers = nsAnswers
+        .filter((a) => a.type === 2)
+        .map((a) => a.data.replace(/\.$/, '').toLowerCase());
+
+      const usesCloudflareNs =
+        nameservers.length > 0 &&
+        nameservers.every((ns) => ns.endsWith('.ns.cloudflare.com'));
+
+      const records = [
+        ...aAnswers
+          .filter((a) => a.type === 1)
+          .map((a) => ({type: 'A', name: a.name.replace(/\.$/, ''), value: a.data, ttl: a.TTL})),
+        ...aaaaAnswers
+          .filter((a) => a.type === 28)
+          .map((a) => ({
+            type: 'AAAA',
+            name: a.name.replace(/\.$/, ''),
+            value: a.data,
+            ttl: a.TTL,
+          })),
+        ...cnameAnswers
+          .filter((a) => a.type === 5)
+          .map((a) => ({
+            type: 'CNAME',
+            name: a.name.replace(/\.$/, ''),
+            value: a.data.replace(/\.$/, ''),
+            ttl: a.TTL,
+          })),
+        ...txtAnswers
+          .filter((a) => a.type === 16)
+          .map((a) => ({type: 'TXT', name: a.name.replace(/\.$/, ''), value: a.data, ttl: a.TTL})),
+        ...mxAnswers
+          .filter((a) => a.type === 15)
+          .map((a) => ({type: 'MX', name: a.name.replace(/\.$/, ''), value: a.data, ttl: a.TTL})),
+      ];
+
+      res.json({
+        domain,
+        rootDomain,
+        nameservers,
+        usesCloudflareNs,
+        hasRoutingRecord:
+          aAnswers.some((a) => a.type === 1) ||
+          aaaaAnswers.some((a) => a.type === 28) ||
+          cnameAnswers.some((a) => a.type === 5),
+        records,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to query public DNS records right now.',
+      });
+    }
+  });
+
+  // Public HTTPS / Cloudflare edge header probe with strict SSRF protection
+  app.get('/api/domain/probe', async (req: Request, res: Response) => {
+    const domain = normalizeHostname(req.query.domain);
+    if (!domain) {
+      res.status(400).json({error: 'Enter a valid public domain name.'});
+      return;
+    }
+
+    try {
+      const addresses = await dns.lookup(domain, {all: true});
+      if (!addresses.length || addresses.some((entry) => isPrivateOrReservedIp(entry.address))) {
+        res.status(400).json({
+          error: 'Domain does not resolve to a reachable public IP address.',
+        });
+        return;
+      }
+    } catch {
+      res.json({
+        domain,
+        reachable: false,
+        httpsOk: false,
+        proxiedByCloudflare: false,
+        statusCode: null,
+        serverHeader: null,
+        cfRay: null,
+        hsts: false,
+        error: 'DNS did not resolve an A or AAAA record for this hostname yet.',
+      });
+      return;
+    }
+
+    try {
+      const probeRes = await fetch(`https://${domain}/`, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(6000),
+      });
+
+      const serverHeader = probeRes.headers.get('server');
+      const cfRay = probeRes.headers.get('cf-ray');
+      const hsts = Boolean(probeRes.headers.get('strict-transport-security'));
+      const proxiedByCloudflare =
+        Boolean(cfRay) ||
+        (serverHeader ? serverHeader.toLowerCase().includes('cloudflare') : false);
+
+      res.json({
+        domain,
+        reachable: true,
+        httpsOk: probeRes.status >= 200 && probeRes.status < 500,
+        proxiedByCloudflare,
+        statusCode: probeRes.status,
+        serverHeader,
+        cfRay,
+        hsts,
+      });
+    } catch (err) {
+      res.json({
+        domain,
+        reachable: false,
+        httpsOk: false,
+        proxiedByCloudflare: false,
+        statusCode: null,
+        serverHeader: null,
+        cfRay: null,
+        hsts: false,
+        error:
+          err instanceof Error
+            ? `HTTPS connection failed: ${err.message}`
+            : 'HTTPS probe failed.',
+      });
+    }
+  });
+
+  // Check Cloudflare API token connection status (supports User & Account API tokens)
+  app.get('/api/cloudflare/status', async (_req: Request, res: Response) => {
+    const token = getCfToken();
+    if (!token) {
+      res.json({
+        configured: false,
+        valid: false,
+        hasAccountId: Boolean(getCfAccountIdEnv()),
+      });
+      return;
+    }
+
+    const verified = await verifyCfToken();
+    res.json({
+      configured: true,
+      valid: verified.valid,
+      tokenType: verified.tokenType,
+      accountId: verified.accountId,
+      accountName: verified.accountName,
+      hasAccountId: Boolean(verified.accountId),
+      ...(verified.error ? {error: verified.error} : {}),
+    });
+  });
+
+  // Protected: Combined Cloudflare + GitHub readiness status (never exposes secret values)
+  app.get('/api/deploy/status', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin authorization required.'});
+      return;
+    }
+
+    const cfTokenSet = Boolean(getCfToken());
+    const ghTokenSet = Boolean(getGithubToken());
+    const matchingEnvKeyNames = Object.keys(process.env)
+      .filter((k) => /cloud|cf_|git|gh_|tam_|resend|smtp/i.test(k))
+      .sort();
+
+    const cfCheck = cfTokenSet
+      ? await verifyCfToken()
+      : {valid: false, tokenType: 'none' as const, accountId: getCfAccountIdEnv() || null, accountName: null};
+
+    let cfZones: Array<{id: string; name: string; status: string; name_servers: string[]}> = [];
+    let cfPages: Array<{name: string; subdomain: string; domains: string[]}> = [];
+
+    if (cfCheck.valid) {
+      const zRes = await cfRequest<Array<{id: string; name: string; status: string; name_servers: string[]}>>(
+        '/zones?per_page=50',
+      );
+      if (zRes.ok && Array.isArray(zRes.data?.result)) {
+        cfZones = zRes.data.result.map((z) => ({
+          id: z.id,
+          name: z.name,
+          status: z.status,
+          name_servers: z.name_servers || [],
+        }));
+      }
+      if (cfCheck.accountId) {
+        const pRes = await cfRequest<Array<{name: string; subdomain: string; domains: string[]}>>(
+          `/accounts/${cfCheck.accountId}/pages/projects`,
+        );
+        if (pRes.ok && Array.isArray(pRes.data?.result)) {
+          cfPages = pRes.data.result.map((p) => ({
+            name: p.name,
+            subdomain: p.subdomain,
+            domains: p.domains || [],
+          }));
+        }
+      }
+    }
+
+    let ghStatus: {
+      configured: boolean;
+      valid: boolean;
+      login?: string;
+      repos?: Array<{name: string; full_name: string; private: boolean; default_branch: string; html_url: string}>;
+      error?: string;
+    } = {configured: ghTokenSet, valid: false};
+
+    if (ghTokenSet) {
+      const userRes = await ghRequest<{login: string}>('/user');
+      if (userRes.ok && userRes.data?.login) {
+        const reposRes = await ghRequest<
+          Array<{name: string; full_name: string; private: boolean; default_branch: string; html_url: string}>
+        >('/user/repos?per_page=30&sort=updated');
+        ghStatus = {
+          configured: true,
+          valid: true,
+          login: userRes.data.login,
+          repos:
+            reposRes.ok && Array.isArray(reposRes.data)
+              ? reposRes.data.map((r) => ({
+                  name: r.name,
+                  full_name: r.full_name,
+                  private: r.private,
+                  default_branch: r.default_branch,
+                  html_url: r.html_url,
+                }))
+              : [],
+        };
+      } else {
+        ghStatus = {configured: true, valid: false, error: userRes.error};
+      }
+    }
+
+    res.json({
+      matchingEnvKeyNames,
+      cloudflare: {
+        configured: cfTokenSet,
+        ...cfCheck,
+        zones: cfZones,
+        pagesProjects: cfPages,
+      },
+      github: ghStatus,
+    });
+  });
+
+  // Protected: Push full Tamra's Dream World project to GitHub via Git Data API
+  app.post('/api/deploy/github-push', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin authorization required.'});
+      return;
+    }
+
+    const rawRepoName =
+      typeof req.body?.repoName === 'string' && req.body.repoName.trim()
+        ? req.body.repoName.trim()
+        : 'tamras-dream-world';
+    const repoName = rawRepoName.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 80);
+    const isPrivate = req.body?.private === true;
+
+    const userRes = await ghRequest<{login: string}>('/user');
+    if (!userRes.ok || !userRes.data?.login) {
+      res.status(userRes.status || 401).json({
+        error: userRes.error || 'Unable to authenticate with GitHub token.',
+      });
+      return;
+    }
+    const owner = userRes.data.login;
+
+    // Check if repo exists; create with auto_init if not
+    let repoRes = await ghRequest<{
+      full_name: string;
+      html_url: string;
+      default_branch: string;
+    }>(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`);
+
+    if (!repoRes.ok && repoRes.status === 404) {
+      const createRes = await ghRequest<{
+        full_name: string;
+        html_url: string;
+        default_branch: string;
+      }>('/user/repos', {
+        method: 'POST',
+        body: {
+          name: repoName,
+          description: "Tamra's Dream World — Handmade Sun Catchers & Dream Catchers Storefront",
+          private: isPrivate,
+          auto_init: true,
+        },
+      });
+      if (!createRes.ok || !createRes.data) {
+        res.status(createRes.status || 500).json({
+          error: createRes.error || 'Failed to create GitHub repository.',
+        });
+        return;
+      }
+      repoRes = createRes;
+      // Brief pause for GitHub to initialize the initial commit on main
+      await new Promise((r) => setTimeout(r, 1500));
+    } else if (!repoRes.ok || !repoRes.data) {
+      res.status(repoRes.status || 500).json({
+        error: repoRes.error || 'Failed to read GitHub repository.',
+      });
+      return;
+    }
+
+    const repoData = repoRes.data;
+    if (!repoData) {
+      res.status(500).json({error: 'Repository metadata unavailable.'});
+      return;
+    }
+
+    const branch = repoData.default_branch || 'main';
+    const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+
+    // Ensure ref exists (handle empty repos initialized without commits)
+    let parentSha: string | null = null;
+    const refRes = await ghRequest<{object: {sha: string}}>(
+      `${repoPath}/git/ref/heads/${encodeURIComponent(branch)}`,
+    );
+    if (refRes.ok && refRes.data?.object?.sha) {
+      parentSha = refRes.data.object.sha;
+    } else {
+      // Bootstrap empty repo with README via Contents API so Git Data API works
+      const initRes = await ghRequest<{commit: {sha: string}}>(
+        `${repoPath}/contents/README.md`,
+        {
+          method: 'PUT',
+          body: {
+            message: "Initial commit for Tamra's Dream World",
+            content: Buffer.from("# Tamra's Dream World\n").toString('base64'),
+            branch,
+          },
+        },
+      );
+      if (!initRes.ok) {
+        res.status(initRes.status || 500).json({
+          error: initRes.error || 'Failed to initialize empty GitHub repository.',
+        });
+        return;
+      }
+      parentSha = initRes.data?.commit?.sha || null;
+    }
+
+    const files = await collectRepoFiles(__dirname, __dirname);
+    const treeItems: Array<{path: string; mode: '100644'; type: 'blob'; sha: string}> = [];
+
+    // Upload blobs in controlled batches of 6
+    for (let i = 0; i < files.length; i += 6) {
+      const batch = files.slice(i, i + 6);
+      const uploaded = await Promise.all(
+        batch.map(async (f) => {
+          const buf = await fs.readFile(f.absPath);
+          const blobRes = await ghRequest<{sha: string}>(`${repoPath}/git/blobs`, {
+            method: 'POST',
+            body: {
+              content: buf.toString('base64'),
+              encoding: 'base64',
+            },
+          });
+          if (!blobRes.ok || !blobRes.data?.sha) {
+            throw new Error(`Failed uploading ${f.relPath}: ${blobRes.error}`);
+          }
+          return {
+            path: f.relPath,
+            mode: '100644' as const,
+            type: 'blob' as const,
+            sha: blobRes.data.sha,
+          };
+        }),
+      );
+      treeItems.push(...uploaded);
+    }
+
+    const treeRes = await ghRequest<{sha: string}>(`${repoPath}/git/trees`, {
+      method: 'POST',
+      body: {tree: treeItems},
+    });
+    if (!treeRes.ok || !treeRes.data?.sha) {
+      res.status(treeRes.status || 500).json({
+        error: treeRes.error || 'Failed creating Git tree.',
+      });
+      return;
+    }
+
+    const commitRes = await ghRequest<{sha: string}>(`${repoPath}/git/commits`, {
+      method: 'POST',
+      body: {
+        message: "Deploy Tamra's Dream World storefront & admin panel",
+        tree: treeRes.data.sha,
+        ...(parentSha ? {parents: [parentSha]} : {}),
+      },
+    });
+    if (!commitRes.ok || !commitRes.data?.sha) {
+      res.status(commitRes.status || 500).json({
+        error: commitRes.error || 'Failed creating Git commit.',
+      });
+      return;
+    }
+
+    const updateRef = await ghRequest(`${repoPath}/git/refs/heads/${encodeURIComponent(branch)}`, {
+      method: 'PATCH',
+      body: {sha: commitRes.data.sha, force: true},
+    });
+    if (!updateRef.ok) {
+      res.status(updateRef.status || 500).json({
+        error: updateRef.error || 'Failed updating branch reference.',
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      owner,
+      repoName,
+      branch,
+      filesPushed: treeItems.length,
+      commitSha: commitRes.data.sha,
+      repoUrl: repoData.html_url,
+    });
+  });
+
+  // Protected: Configure Cloudflare Zone, Pages Project, Custom Domains, DNS CNAME & SSL
+  app.post('/api/deploy/cloudflare-setup', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin authorization required.'});
+      return;
+    }
+
+    const domain = normalizeHostname(req.body?.domain || 'tamsdreamworld.com');
+    if (!domain) {
+      res.status(400).json({error: 'Invalid domain name.'});
+      return;
+    }
+    const rootDomain = getRootDomain(domain);
+    const projectName =
+      typeof req.body?.projectName === 'string' &&
+      PAGES_PROJECT_REGEX.test(req.body.projectName.trim())
+        ? req.body.projectName.trim()
+        : 'tamras-dream-world';
+
+    const verified = await verifyCfToken();
+    if (!verified.valid) {
+      res.status(401).json({
+        error: verified.error || 'Cloudflare API token could not be verified.',
+      });
+      return;
+    }
+
+    const steps: Array<{step: string; ok: boolean; detail: string}> = [];
+    const accountId = verified.accountId;
+
+    // Step 1: Ensure Zone exists
+    let zoneId: string | null = null;
+    let nameservers: string[] = [];
+    const zonesRes = await cfRequest<
+      Array<{id: string; name: string; status: string; name_servers: string[]}>
+    >(`/zones?name=${encodeURIComponent(rootDomain)}`);
+
+    if (zonesRes.ok && zonesRes.data?.result?.[0]) {
+      const z = zonesRes.data.result[0];
+      zoneId = z.id;
+      nameservers = z.name_servers || [];
+      steps.push({
+        step: 'Cloudflare Zone',
+        ok: true,
+        detail: `Found existing zone ${z.name} (status: ${z.status})`,
+      });
+    } else {
+      const createZonePayload: Record<string, unknown> = {
+        name: rootDomain,
+        type: 'full',
+        jump_start: true,
+      };
+      if (accountId) createZonePayload.account = {id: accountId};
+      const created = await cfRequest<{
+        id: string;
+        name: string;
+        status: string;
+        name_servers: string[];
+      }>('/zones', {method: 'POST', body: createZonePayload});
+
+      if (created.ok && created.data?.result) {
+        zoneId = created.data.result.id;
+        nameservers = created.data.result.name_servers || [];
+        steps.push({
+          step: 'Cloudflare Zone',
+          ok: true,
+          detail: `Created zone ${rootDomain}. Nameservers: ${nameservers.join(', ')}`,
+        });
+      } else {
+        steps.push({
+          step: 'Cloudflare Zone',
+          ok: false,
+          detail: created.error || 'Could not create zone.',
+        });
+      }
+    }
+
+    // Step 2: Ensure Cloudflare Pages project exists
+    let pagesSubdomain = `${projectName}.pages.dev`;
+    if (accountId) {
+      const existingProj = await cfRequest<{name: string; subdomain: string}>(
+        `/accounts/${accountId}/pages/projects/${projectName}`,
+      );
+      if (existingProj.ok && existingProj.data?.result) {
+        pagesSubdomain = existingProj.data.result.subdomain || pagesSubdomain;
+        steps.push({
+          step: 'Cloudflare Pages Project',
+          ok: true,
+          detail: `Project "${projectName}" ready (${pagesSubdomain})`,
+        });
+      } else {
+        const createProj = await cfRequest<{name: string; subdomain: string}>(
+          `/accounts/${accountId}/pages/projects`,
+          {
+            method: 'POST',
+            body: {
+              name: projectName,
+              production_branch: 'main',
+            },
+          },
+        );
+        if (createProj.ok && createProj.data?.result) {
+          pagesSubdomain = createProj.data.result.subdomain || pagesSubdomain;
+          steps.push({
+            step: 'Cloudflare Pages Project',
+            ok: true,
+            detail: `Created Pages project "${projectName}" (${pagesSubdomain})`,
+          });
+        } else {
+          steps.push({
+            step: 'Cloudflare Pages Project',
+            ok: false,
+            detail: createProj.error || 'Failed to create Pages project.',
+          });
+        }
+      }
+
+      // Step 3: Bind root & www custom domains to Pages project
+      for (const host of [rootDomain, `www.${rootDomain}`]) {
+        const bindRes = await cfRequest(
+          `/accounts/${accountId}/pages/projects/${projectName}/domains`,
+          {method: 'POST', body: {name: host}},
+        );
+        if (bindRes.ok || (bindRes.error && bindRes.error.toLowerCase().includes('already'))) {
+          steps.push({
+            step: `Bind Domain ${host}`,
+            ok: true,
+            detail: bindRes.ok ? `Bound ${host} to ${projectName}` : `${host} already bound`,
+          });
+        } else {
+          steps.push({
+            step: `Bind Domain ${host}`,
+            ok: false,
+            detail: bindRes.error || `Failed binding ${host}`,
+          });
+        }
+      }
+    } else {
+      steps.push({
+        step: 'Cloudflare Pages Project',
+        ok: false,
+        detail: 'Missing Cloudflare Account ID.',
+      });
+    }
+
+    // Step 4: Ensure DNS CNAME records for root and www point to Pages & SSL Full + Always HTTPS
+    if (zoneId) {
+      const dnsList = await cfRequest<
+        Array<{id: string; type: string; name: string; content: string}>
+      >(`/zones/${zoneId}/dns_records?per_page=100`);
+      const existingRecords = dnsList.ok && Array.isArray(dnsList.data?.result)
+        ? dnsList.data.result
+        : [];
+
+      for (const host of [rootDomain, `www.${rootDomain}`]) {
+        const match = existingRecords.find(
+          (r) => r.name.toLowerCase() === host && (r.type === 'CNAME' || r.type === 'A'),
+        );
+        if (match && match.type === 'CNAME' && match.content.toLowerCase() === pagesSubdomain) {
+          steps.push({
+            step: `DNS ${host}`,
+            ok: true,
+            detail: `CNAME already points to ${pagesSubdomain}`,
+          });
+        } else if (match) {
+          const upd = await cfRequest(`/zones/${zoneId}/dns_records/${match.id}`, {
+            method: 'PUT',
+            body: {
+              type: 'CNAME',
+              name: host,
+              content: pagesSubdomain,
+              ttl: 1,
+              proxied: true,
+            },
+          });
+          steps.push({
+            step: `DNS ${host}`,
+            ok: upd.ok,
+            detail: upd.ok ? `Updated to CNAME → ${pagesSubdomain}` : upd.error || 'Failed update',
+          });
+        } else {
+          const crt = await cfRequest(`/zones/${zoneId}/dns_records`, {
+            method: 'POST',
+            body: {
+              type: 'CNAME',
+              name: host,
+              content: pagesSubdomain,
+              ttl: 1,
+              proxied: true,
+            },
+          });
+          steps.push({
+            step: `DNS ${host}`,
+            ok: crt.ok,
+            detail: crt.ok ? `Created CNAME → ${pagesSubdomain}` : crt.error || 'Failed create',
+          });
+        }
+      }
+
+      const [sslUpd, httpsUpd] = await Promise.all([
+        cfRequest(`/zones/${zoneId}/settings/ssl`, {
+          method: 'PATCH',
+          body: {value: 'full'},
+        }),
+        cfRequest(`/zones/${zoneId}/settings/always_use_https`, {
+          method: 'PATCH',
+          body: {value: 'on'},
+        }),
+      ]);
+      steps.push({
+        step: 'SSL/TLS & Always HTTPS',
+        ok: sslUpd.ok && httpsUpd.ok,
+        detail:
+          sslUpd.ok && httpsUpd.ok
+            ? 'SSL set to Full and Always Use HTTPS enabled'
+            : [sslUpd.error, httpsUpd.error].filter(Boolean).join('; '),
+      });
+    }
+
+    res.json({
+      domain: rootDomain,
+      projectName,
+      pagesSubdomain,
+      zoneId,
+      nameservers,
+      steps,
+    });
+  });
+
+  // Protected: Build dist/ and publish directly to Cloudflare Pages via Wrangler
+  app.post('/api/deploy/cloudflare-publish', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin authorization required.'});
+      return;
+    }
+
+    const projectName =
+      typeof req.body?.projectName === 'string' &&
+      PAGES_PROJECT_REGEX.test(req.body.projectName.trim())
+        ? req.body.projectName.trim()
+        : 'tamras-dream-world';
+
+    const verified = await verifyCfToken();
+    if (!verified.valid || !verified.accountId) {
+      res.status(401).json({
+        error: verified.error || 'Valid Cloudflare API token and Account ID are required.',
+      });
+      return;
+    }
+
+    try {
+      // 1. Build fresh production dist/
+      await execFileAsync('npm', ['run', 'build'], {
+        cwd: __dirname,
+        timeout: 120000,
+        env: process.env,
+      });
+
+      // Remove dead corrupted upload from dist/ if Vite copied it from public/
+      const staleCopy = path.join(
+        __dirname,
+        'dist',
+        'assets',
+        'aistudio',
+        'tamra_x5f_dream_x5f_world_x5f_theme__1__c34edc8c.html',
+      );
+      await fs.rm(staleCopy, {force: true}).catch(() => undefined);
+
+      // 2. Deploy dist/ to Cloudflare Pages using Wrangler with server-side credentials
+      const {stdout, stderr} = await execFileAsync(
+        'npx',
+        [
+          '--yes',
+          'wrangler@3',
+          'pages',
+          'deploy',
+          'dist',
+          '--project-name',
+          projectName,
+          '--branch',
+          'main',
+          '--commit-dirty=true',
+        ],
+        {
+          cwd: __dirname,
+          timeout: 180000,
+          env: {
+            ...process.env,
+            CLOUDFLARE_API_TOKEN: getCfToken(),
+            CLOUDFLARE_ACCOUNT_ID: verified.accountId,
+            CI: '1',
+          },
+        },
+      );
+
+      const combined = `${stdout}\n${stderr}`;
+      const urlMatch = combined.match(/https:\/\/[a-zA-Z0-9.-]+\.pages\.dev[^\s]*/);
+      res.json({
+        success: true,
+        projectName,
+        deploymentUrl: urlMatch ? urlMatch[0] : `https://${projectName}.pages.dev`,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Cloudflare Pages deployment failed.';
+      res.status(500).json({
+        success: false,
+        error: message.slice(0, 800),
+      });
+    }
+  });
+
+  // List Cloudflare zones
+  app.get('/api/cloudflare/zones', async (_req: Request, res: Response) => {
+    const result = await cfRequest<
+      Array<{
+        id: string;
+        name: string;
+        status: string;
+        paused: boolean;
+        name_servers: string[];
+        original_name_servers?: string[];
+        plan?: {name?: string};
+      }>
+    >('/zones?per_page=50');
+
+    if (!result.ok) {
+      res.status(result.status).json({error: result.error});
+      return;
+    }
+    res.json({zones: result.data?.result || []});
+  });
+
+  // Add a domain/zone to Cloudflare to obtain nameservers
+  app.post('/api/cloudflare/zones', async (req: Request, res: Response) => {
+    const domain = normalizeHostname(req.body?.name);
+    if (!domain) {
+      res.status(400).json({error: 'Provide a valid root domain name (e.g. example.com).'});
+      return;
+    }
+    const rootDomain = getRootDomain(domain);
+    const accountId = await resolveAccountId();
+    const payload: Record<string, unknown> = {
+      name: rootDomain,
+      type: 'full',
+      jump_start: true,
+    };
+    if (accountId) {
+      payload.account = {id: accountId};
+    }
+
+    const result = await cfRequest<{
+      id: string;
+      name: string;
+      status: string;
+      name_servers: string[];
+    }>('/zones', {method: 'POST', body: payload});
+
+    if (!result.ok) {
+      res.status(result.status).json({error: result.error});
+      return;
+    }
+    res.status(201).json({zone: result.data?.result});
+  });
+
+  // List DNS records for a zone
+  app.get('/api/cloudflare/zones/:zoneId/dns', async (req: Request, res: Response) => {
+    const {zoneId} = req.params;
+    if (!isValidCfId(zoneId)) {
+      res.status(400).json({error: 'Invalid Cloudflare zone ID.'});
+      return;
+    }
+
+    const result = await cfRequest<
+      Array<{
+        id: string;
+        type: string;
+        name: string;
+        content: string;
+        proxied: boolean;
+        proxiable: boolean;
+        ttl: number;
+      }>
+    >(`/zones/${zoneId}/dns_records?per_page=100`);
+
+    if (!result.ok) {
+      res.status(result.status).json({error: result.error});
+      return;
+    }
+    res.json({records: result.data?.result || []});
+  });
+
+  // Create a DNS record in a zone
+  app.post('/api/cloudflare/zones/:zoneId/dns', async (req: Request, res: Response) => {
+    const {zoneId} = req.params;
+    if (!isValidCfId(zoneId)) {
+      res.status(400).json({error: 'Invalid Cloudflare zone ID.'});
+      return;
+    }
+
+    const type = typeof req.body?.type === 'string' ? req.body.type.toUpperCase() : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    const proxied = Boolean(req.body?.proxied);
+    const ttl = Number(req.body?.ttl) || 1;
+    const priority = req.body?.priority !== undefined ? Number(req.body.priority) : undefined;
+
+    if (!ALLOWED_DNS_TYPES.has(type)) {
+      res.status(400).json({error: 'Unsupported DNS record type.'});
+      return;
+    }
+    if (!name || name.length > 253 || !content || content.length > 2048) {
+      res.status(400).json({error: 'Record name and content are required.'});
+      return;
+    }
+
+    const body: Record<string, unknown> = {
+      type,
+      name,
+      content,
+      ttl: ttl === 1 ? 1 : Math.max(60, Math.min(86400, ttl)),
+    };
+    if (type === 'A' || type === 'AAAA' || type === 'CNAME') {
+      body.proxied = proxied;
+    }
+    if (type === 'MX' && priority !== undefined && Number.isFinite(priority)) {
+      body.priority = Math.max(0, Math.min(65535, Math.round(priority)));
+    }
+
+    const result = await cfRequest(`/zones/${zoneId}/dns_records`, {
+      method: 'POST',
+      body,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({error: result.error});
+      return;
+    }
+    res.status(201).json({record: result.data?.result});
+  });
+
+  // Update DNS record (e.g. toggle Cloudflare orange-cloud proxy)
+  app.patch(
+    '/api/cloudflare/zones/:zoneId/dns/:recordId',
+    async (req: Request, res: Response) => {
+      const {zoneId, recordId} = req.params;
+      if (!isValidCfId(zoneId) || !isValidCfId(recordId)) {
+        res.status(400).json({error: 'Invalid Cloudflare zone or record ID.'});
+        return;
+      }
+      if (typeof req.body?.proxied !== 'boolean') {
+        res.status(400).json({error: 'Specify boolean proxied field.'});
+        return;
+      }
+
+      const result = await cfRequest(`/zones/${zoneId}/dns_records/${recordId}`, {
+        method: 'PATCH',
+        body: {proxied: req.body.proxied},
+      });
+      if (!result.ok) {
+        res.status(result.status).json({error: result.error});
+        return;
+      }
+      res.json({record: result.data?.result});
+    },
+  );
+
+  // Delete a DNS record
+  app.delete(
+    '/api/cloudflare/zones/:zoneId/dns/:recordId',
+    async (req: Request, res: Response) => {
+      const {zoneId, recordId} = req.params;
+      if (!isValidCfId(zoneId) || !isValidCfId(recordId)) {
+        res.status(400).json({error: 'Invalid Cloudflare zone or record ID.'});
+        return;
+      }
+      const result = await cfRequest(`/zones/${zoneId}/dns_records/${recordId}`, {
+        method: 'DELETE',
+      });
+      if (!result.ok) {
+        res.status(result.status).json({error: result.error});
+        return;
+      }
+      res.json({deleted: true});
+    },
+  );
+
+  // Get SSL/TLS settings for a zone
+  app.get('/api/cloudflare/zones/:zoneId/ssl', async (req: Request, res: Response) => {
+    const {zoneId} = req.params;
+    if (!isValidCfId(zoneId)) {
+      res.status(400).json({error: 'Invalid Cloudflare zone ID.'});
+      return;
+    }
+    const [sslRes, httpsRes] = await Promise.all([
+      cfRequest<{value: string}>(`/zones/${zoneId}/settings/ssl`),
+      cfRequest<{value: string}>(`/zones/${zoneId}/settings/always_use_https`),
+    ]);
+
+    if (!sslRes.ok) {
+      res.status(sslRes.status).json({error: sslRes.error});
+      return;
+    }
+
+    res.json({
+      sslMode: sslRes.data?.result?.value || 'flexible',
+      alwaysUseHttps: httpsRes.ok ? httpsRes.data?.result?.value === 'on' : false,
+    });
+  });
+
+  // Update SSL/TLS settings for a zone
+  app.patch('/api/cloudflare/zones/:zoneId/ssl', async (req: Request, res: Response) => {
+    const {zoneId} = req.params;
+    if (!isValidCfId(zoneId)) {
+      res.status(400).json({error: 'Invalid Cloudflare zone ID.'});
+      return;
+    }
+
+    const sslMode = typeof req.body?.sslMode === 'string' ? req.body.sslMode : undefined;
+    const alwaysUseHttps =
+      typeof req.body?.alwaysUseHttps === 'boolean' ? req.body.alwaysUseHttps : undefined;
+
+    if (sslMode !== undefined && !ALLOWED_SSL_MODES.has(sslMode)) {
+      res.status(400).json({error: 'Invalid SSL mode.'});
+      return;
+    }
+
+    if (sslMode !== undefined) {
+      const r = await cfRequest(`/zones/${zoneId}/settings/ssl`, {
+        method: 'PATCH',
+        body: {value: sslMode},
+      });
+      if (!r.ok) {
+        res.status(r.status).json({error: r.error});
+        return;
+      }
+    }
+
+    if (alwaysUseHttps !== undefined) {
+      const r = await cfRequest(`/zones/${zoneId}/settings/always_use_https`, {
+        method: 'PATCH',
+        body: {value: alwaysUseHttps ? 'on' : 'off'},
+      });
+      if (!r.ok) {
+        res.status(r.status).json({error: r.error});
+        return;
+      }
+    }
+
+    res.json({updated: true});
+  });
+
+  // List Cloudflare Pages projects
+  app.get('/api/cloudflare/pages', async (_req: Request, res: Response) => {
+    const accountId = await resolveAccountId();
+    if (!accountId) {
+      res.status(400).json({
+        error:
+          'Cloudflare Account ID could not be resolved. Set CLOUDFLARE_ACCOUNT_ID in Secrets or ensure your token includes Account:Read.',
+      });
+      return;
+    }
+
+    const result = await cfRequest<
+      Array<{
+        name: string;
+        subdomain: string;
+        domains: string[];
+        production_branch: string;
+        latest_deployment?: {
+          url?: string;
+          created_on?: string;
+          latest_stage?: {name?: string; status?: string};
+        };
+      }>
+    >(`/accounts/${accountId}/pages/projects`);
+
+    if (!result.ok) {
+      res.status(result.status).json({error: result.error});
+      return;
+    }
+    res.json({projects: result.data?.result || [], accountId});
+  });
+
+  // Bind a custom domain to a Cloudflare Pages project
+  app.post(
+    '/api/cloudflare/pages/:projectName/domains',
+    async (req: Request, res: Response) => {
+      const {projectName} = req.params;
+      if (!PAGES_PROJECT_REGEX.test(projectName)) {
+        res.status(400).json({error: 'Invalid Cloudflare Pages project name.'});
+        return;
+      }
+      const domain = normalizeHostname(req.body?.name);
+      if (!domain) {
+        res.status(400).json({error: 'Enter a valid domain name to bind.'});
+        return;
+      }
+
+      const accountId = await resolveAccountId();
+      if (!accountId) {
+        res.status(400).json({error: 'Cloudflare Account ID is required.'});
+        return;
+      }
+
+      const result = await cfRequest(
+        `/accounts/${accountId}/pages/projects/${projectName}/domains`,
+        {method: 'POST', body: {name: domain}},
+      );
+      if (!result.ok) {
+        res.status(result.status).json({error: result.error});
+        return;
+      }
+      res.status(201).json({domain: result.data?.result});
+    },
+  );
+
+  // Serve Vite in dev or built dist/ in production
+  if (process.env.NODE_ENV === 'production') {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else {
+    const {createServer: createViteServer} = await import('vite');
+    const vite = await createViteServer({
+      server: {middlewareMode: true},
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+createApp();

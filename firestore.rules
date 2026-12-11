@@ -1,0 +1,259 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true && (
+          request.auth.token.email == 'jamestuwairua77@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // Validation Blueprint: Product
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'colours', 'size', 'materials',
+          'details', 'imageUrl', 'price', 'featured', 'inStock',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'category', 'colours', 'size', 'materials',
+          'details', 'imageUrl', 'price', 'featured', 'inStock',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category is string && data.category in ['sun_catcher', 'dream_catcher', 'custom'] &&
+        data.colours is string && data.colours.size() >= 1 && data.colours.size() <= 160 &&
+        data.size is string && data.size.size() >= 1 && data.size.size() <= 80 &&
+        data.materials is string && data.materials.size() >= 1 && data.materials.size() <= 240 &&
+        data.details is string && data.details.size() >= 1 && data.details.size() <= 1500 &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 450000 &&
+        data.price is string && data.price.size() <= 40 &&
+        data.featured is bool &&
+        data.inStock is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: StoreSettings
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'tamEmail', 'domain', 'announcementText', 'aboutStory',
+          'aboutPhotoUrl', 'logoUrl', 'enableRealPrices', 'currencySymbol', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tamEmail', 'domain', 'announcementText', 'aboutStory',
+          'aboutPhotoUrl', 'logoUrl', 'enableRealPrices', 'currencySymbol', 'updatedAt'
+        ]) &&
+        data.tamEmail is string && data.tamEmail.size() <= 160 &&
+        data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 120 &&
+        data.announcementText is string && data.announcementText.size() >= 1 && data.announcementText.size() <= 160 &&
+        data.aboutStory is string && data.aboutStory.size() <= 3000 &&
+        data.aboutPhotoUrl is string && data.aboutPhotoUrl.size() <= 450000 &&
+        data.logoUrl is string && data.logoUrl.size() <= 450000 &&
+        data.enableRealPrices is bool &&
+        data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 5 &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Order
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'customerName', 'customerEmail', 'customerPhone',
+          'deliveryAddress', 'notes', 'hasCustomItems', 'paymentMode',
+          'totalDisplay', 'items', 'status', 'isReadByAdmin', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'customerName', 'customerEmail', 'customerPhone',
+          'deliveryAddress', 'notes', 'hasCustomItems', 'paymentMode',
+          'totalDisplay', 'items', 'status', 'isReadByAdmin', 'adminNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 160 &&
+        data.customerPhone is string && data.customerPhone.size() <= 40 &&
+        data.deliveryAddress is string && data.deliveryAddress.size() >= 1 && data.deliveryAddress.size() <= 400 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        data.hasCustomItems is bool &&
+        data.paymentMode is string && data.paymentMode in ['arrange_with_tam', 'real_checkout'] &&
+        data.totalDisplay is string && data.totalDisplay.size() >= 1 && data.totalDisplay.size() <= 60 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 25 &&
+        data.items[0] is map &&
+        data.status is string && data.status in ['new', 'contacted', 'in_progress', 'shipped', 'completed', 'cancelled'] &&
+        data.isReadByAdmin is bool &&
+        data.adminNotes is string && data.adminNotes.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Message
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+          'senderName', 'senderEmail', 'body', 'isReadByAdmin', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'senderName', 'senderEmail', 'body', 'isReadByAdmin', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.senderEmail is string && data.senderEmail.size() >= 3 && data.senderEmail.size() <= 160 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2500 &&
+        data.isReadByAdmin is bool &&
+        data.status is string && data.status in ['new', 'replied', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Subscriber
+    function isValidSubscriber(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminUser
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    // 1. Public Catalogue Products (Admin writes)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if resource.data.name is string;
+      allow create: if isAdmin() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidProduct(incoming()) &&
+        isValidId(productId) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'colours', 'size', 'materials',
+          'details', 'imageUrl', 'price', 'featured', 'inStock', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // 2. Public Store Settings (Only settings/public readable publicly; Admin writes)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'public' || isAdmin());
+      allow list: if isAdmin() && resource.data.domain is string;
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidSettings(incoming()) &&
+        isValidId(settingId) &&
+        isAdmin() &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tamEmail', 'domain', 'announcementText', 'aboutStory',
+          'aboutPhotoUrl', 'logoUrl', 'enableRealPrices', 'currencySymbol', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 3. Orders (PII Isolated: Public create-only, strictly Admin read/update/delete)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin() && resource.data.orderNumber is string;
+      allow create: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().isReadByAdmin == false &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidOrder(incoming()) &&
+        isValidId(orderId) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'isReadByAdmin', 'adminNotes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // 4. Customer Messages (PII Isolated: Public create-only, strictly Admin read/update/delete)
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin() && resource.data.senderEmail is string;
+      allow create: if isValidId(messageId) &&
+        isValidMessage(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().isReadByAdmin == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidMessage(incoming()) &&
+        isValidId(messageId) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().senderEmail == existing().senderEmail &&
+        incoming().senderName == existing().senderName &&
+        incoming().body == existing().body &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'isReadByAdmin', 'updatedAt'
+        ]);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // 5. Newsletter Subscribers (PII Isolated: Public create-only, Admin read/delete)
+    match /subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isAdmin() && resource.data.email is string;
+      allow create: if isValidId(subscriberId) &&
+        isValidSubscriber(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    // 6. Admins lookup collection
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (
+        (isSignedIn() && request.auth.uid == adminUid) || isAdmin()
+      );
+      allow list: if isAdmin() && resource.data.role == 'admin';
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}

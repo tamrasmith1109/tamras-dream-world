@@ -1,0 +1,415 @@
+import React, { useState } from 'react';
+import {
+  Heart,
+  ShoppingBag,
+  Sparkles,
+  Ruler,
+  Palette,
+  Layers,
+  X,
+  Plus,
+  Minus,
+  Eye,
+  Wand2,
+} from 'lucide-react';
+import type { Product, ProductCategory, StoreSettings } from '../types';
+import { categoryLabel, formatProductPrice } from '../data/defaults';
+
+interface ShopSectionProps {
+  products: Product[];
+  settings: StoreSettings;
+  selectedCategory: 'all' | ProductCategory;
+  onSelectCategory: (cat: 'all' | ProductCategory) => void;
+  wishlistIds: string[];
+  onToggleWishlist: (productId: string) => void;
+  onAddToCart: (product: Product, qty?: number) => void;
+}
+
+const FILTER_TABS: Array<{ id: 'all' | ProductCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'sun_catcher', label: 'Sun Catchers' },
+  { id: 'dream_catcher', label: 'Dream Catchers' },
+  { id: 'custom', label: 'Custom' },
+];
+
+export const ShopSection: React.FC<ShopSectionProps> = ({
+  products,
+  settings,
+  selectedCategory,
+  onSelectCategory,
+  wishlistIds,
+  onToggleWishlist,
+  onAddToCart,
+}) => {
+  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
+  const [modalQty, setModalQty] = useState(1);
+
+  const filteredProducts =
+    selectedCategory === 'all'
+      ? products
+      : products.filter((p) => p.category === selectedCategory);
+
+  const openDetail = (product: Product) => {
+    setActiveProduct(product);
+    setModalQty(1);
+  };
+
+  return (
+    <section id="shop" className="relative py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto">
+        {/* Section Heading */}
+        <div className="text-center max-w-3xl mx-auto space-y-4 mb-10">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FF2E9A]/15 border border-[#FF2E9A]/55 text-[#FF6FB5] text-xs font-display font-extrabold uppercase tracking-[0.2em]">
+            <Sparkles className="w-3.5 h-3.5 text-[#00FF9D]" />
+            Handmade Cosmic Catalogue
+            <Sparkles className="w-3.5 h-3.5 text-[#00D4FF]" />
+          </div>
+          <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl heading-cosmic">
+            SHOP THE DREAM GALLERY
+          </h2>
+          <p className="text-[#E9D5FF] text-base sm:text-lg">
+            Every sun catcher and dream catcher is crafted by hand with{' '}
+            <span className="text-[#00D4FF] font-semibold">electric colour</span>,{' '}
+            <span className="text-[#FF6FB5] font-semibold">sparkling prisms</span>, and{' '}
+            <span className="text-[#00FF9D] font-semibold">one-of-a-kind magic</span>.
+          </p>
+        </div>
+
+        {/* Filter Chips: All / Sun Catchers / Dream Catchers / Custom */}
+        <div className="flex flex-wrap items-center justify-center gap-3 mb-12">
+          {FILTER_TABS.map((tab) => {
+            const active = selectedCategory === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectCategory(tab.id)}
+                className={
+                  active
+                    ? 'btn-neon-primary text-xs sm:text-sm px-6'
+                    : 'btn-neon-outline text-xs sm:text-sm px-6 border-[#00D4FF]/60 text-[#E9D5FF] hover:border-[#FF2E9A]'
+                }
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Product Grid */}
+        {filteredProducts.length === 0 ? (
+          <div className="cosmic-panel p-10 text-center max-w-xl mx-auto space-y-5">
+            <Wand2 className="w-10 h-10 text-[#00FF9D] mx-auto" />
+            <h3 className="font-display font-extrabold uppercase text-2xl heading-cosmic">
+              {selectedCategory === 'custom'
+                ? 'Want A Custom Creation?'
+                : 'No Pieces In This Category Yet'}
+            </h3>
+            <p className="text-[#E9D5FF] text-sm sm:text-base">
+              {selectedCategory === 'custom'
+                ? 'Design your own custom sun catcher or dream catcher in any colours, size, and vibe you want—Tam will make it just for you!'
+                : 'New handmade pieces are added directly from Tam’s studio. Check All pieces or request a custom design below.'}
+            </p>
+            <div className="flex flex-wrap justify-center gap-3">
+              {selectedCategory === 'custom' ? (
+                <a href="#custom-orders" className="btn-neon-green text-sm">
+                  <Wand2 className="w-4 h-4" />
+                  Build Your Custom Piece
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('all')}
+                  className="btn-neon-blue text-sm"
+                >
+                  Show All Creations
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {filteredProducts.map((product) => {
+              const isLiked = wishlistIds.includes(product.id);
+              const priceInfo = formatProductPrice(product.price, settings);
+
+              return (
+                <article
+                  key={product.id}
+                  className="cosmic-card flex flex-col overflow-hidden group"
+                >
+                  {/* 4:3 Image Frame */}
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
+                    <button
+                      type="button"
+                      onClick={() => openDetail(product)}
+                      className="block w-full h-full cursor-pointer text-left"
+                      aria-label={`View details for ${product.name}`}
+                    >
+                      <img
+                        src={product.imageUrl}
+                        alt={product.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </button>
+
+                    {/* Top-left Category Label */}
+                    <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-[11px] font-display font-extrabold uppercase tracking-wider bg-[#070312]/85 text-[#00D4FF] border border-[#00D4FF]/60 backdrop-blur-md">
+                      {categoryLabel(product.category)}
+                    </span>
+
+                    {/* Top-right Heart Button */}
+                    <button
+                      type="button"
+                      onClick={() => onToggleWishlist(product.id)}
+                      aria-label={
+                        isLiked
+                          ? `Remove ${product.name} from favourites`
+                          : `Save ${product.name} to favourites`
+                      }
+                      className={`absolute top-3.5 right-3.5 w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md border transition-all cursor-pointer ${
+                        isLiked
+                          ? 'bg-[#FF2E9A] border-white text-white shadow-[0_0_20px_rgba(255,46,154,0.9)]'
+                          : 'bg-[#070312]/75 border-[#FF6FB5]/60 text-[#FF6FB5] hover:bg-[#FF2E9A]/25'
+                      }`}
+                    >
+                      <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+
+                  {/* Card Body */}
+                  <div className="p-6 flex flex-col flex-1 justify-between gap-4">
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => openDetail(product)}
+                        className="text-left block w-full cursor-pointer"
+                      >
+                        <h3 className="font-display font-extrabold text-xl text-white group-hover:text-[#00D4FF] transition-colors leading-snug">
+                          {product.name}
+                        </h3>
+                      </button>
+
+                      {/* Specs summary */}
+                      <div className="space-y-1.5 text-xs sm:text-sm text-[#E9D5FF]">
+                        <div className="flex items-start gap-2">
+                          <Palette className="w-4 h-4 text-[#FF6FB5] shrink-0 mt-0.5" />
+                          <span>
+                            <strong className="text-white">Colours:</strong> {product.colours}
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <Ruler className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
+                          <span>
+                            <strong className="text-white">Size:</strong> {product.size}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-sm text-[#E9D5FF]/85 line-clamp-2 leading-relaxed">
+                        {product.details}
+                      </p>
+                    </div>
+
+                    {/* Price + Actions */}
+                    <div className="pt-4 border-t border-white/10 space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={
+                            priceInfo.isComingSoon
+                              ? 'font-display font-extrabold text-sm uppercase tracking-wider text-[#00FF9D]'
+                              : 'font-display font-black text-2xl text-[#FFD166] tabular-nums'
+                          }
+                        >
+                          {priceInfo.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openDetail(product)}
+                          className="inline-flex items-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-4 h-4" />
+                          Details
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onAddToCart(product, 1)}
+                        className="btn-neon-primary w-full text-xs sm:text-sm"
+                      >
+                        <ShoppingBag className="w-4 h-4" />
+                        {priceInfo.isComingSoon ? 'Enquire / Add to Cart' : 'Add to Cart'}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 6. Product Detail Modal */}
+      {activeProduct && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pdp-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#04010C]/85 backdrop-blur-md overflow-y-auto"
+          onClick={() => setActiveProduct(null)}
+        >
+          <div
+            className="cosmic-panel w-full max-w-4xl overflow-hidden my-auto border-[#00D4FF]/60 shadow-[0_0_60px_rgba(255,46,154,0.35),0_0_60px_rgba(0,212,255,0.28)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12">
+              {/* Left Big Image */}
+              <div className="md:col-span-6 relative bg-[#080316] min-h-[280px] sm:min-h-[380px]">
+                <img
+                  src={activeProduct.imageUrl}
+                  alt={activeProduct.name}
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[#070312]/85 border border-[#00FF9D]/70 text-[#00FF9D] text-xs font-display font-extrabold uppercase tracking-wider">
+                  {categoryLabel(activeProduct.category)}
+                </span>
+              </div>
+
+              {/* Right Contiguous Purchase Module */}
+              <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between gap-6 relative">
+                <button
+                  type="button"
+                  onClick={() => setActiveProduct(null)}
+                  aria-label="Close product details"
+                  className="absolute top-4 right-4 icon-btn-neon w-10 h-10"
+                >
+                  <X className="w-5 h-5 text-[#FF6FB5]" />
+                </button>
+
+                <div className="space-y-4 pr-10">
+                  <h3
+                    id="pdp-title"
+                    className="font-display font-black uppercase text-2xl sm:text-3xl heading-cosmic leading-tight"
+                  >
+                    {activeProduct.name}
+                  </h3>
+
+                  {(() => {
+                    const pInfo = formatProductPrice(activeProduct.price, settings);
+                    return (
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={
+                            pInfo.isComingSoon
+                              ? 'px-4 py-1.5 rounded-full bg-[#00FF9D]/15 border border-[#00FF9D]/60 text-[#00FF9D] font-display font-extrabold text-sm uppercase tracking-wider'
+                              : 'font-display font-black text-3xl text-[#FFD166] tabular-nums'
+                          }
+                        >
+                          {pInfo.label}
+                        </span>
+                      </div>
+                    );
+                  })()}
+
+                  <p className="text-[#E9D5FF] text-sm sm:text-base leading-relaxed">
+                    {activeProduct.details}
+                  </p>
+
+                  {/* Full Specs Box */}
+                  <div className="rounded-2xl bg-white/5 border border-[#7B2FFF]/45 p-4 space-y-2.5 text-sm">
+                    <div className="flex items-start gap-2.5">
+                      <Palette className="w-4 h-4 text-[#FF2E9A] shrink-0 mt-1" />
+                      <div>
+                        <span className="text-[#FF6FB5] font-bold uppercase text-xs tracking-wider block">
+                          Colours
+                        </span>
+                        <span className="text-white">{activeProduct.colours}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <Ruler className="w-4 h-4 text-[#00D4FF] shrink-0 mt-1" />
+                      <div>
+                        <span className="text-[#00D4FF] font-bold uppercase text-xs tracking-wider block">
+                          Size
+                        </span>
+                        <span className="text-white">{activeProduct.size}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <Layers className="w-4 h-4 text-[#00FF9D] shrink-0 mt-1" />
+                      <div>
+                        <span className="text-[#00FF9D] font-bold uppercase text-xs tracking-wider block">
+                          Materials
+                        </span>
+                        <span className="text-white">{activeProduct.materials}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quantity + Add to Cart + Wishlist */}
+                <div className="space-y-3 pt-2 border-t border-white/10">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                      Quantity
+                    </span>
+                    <div className="flex items-center gap-2 rounded-full bg-white/5 border border-[#00D4FF]/45 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setModalQty((q) => Math.max(1, q - 1))}
+                        aria-label="Decrease quantity"
+                        className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="w-8 text-center font-display font-black text-white">
+                        {modalQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setModalQty((q) => Math.min(20, q + 1))}
+                        aria-label="Increase quantity"
+                        className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddToCart(activeProduct, modalQty);
+                        setActiveProduct(null);
+                      }}
+                      className="btn-neon-primary flex-1 text-sm"
+                    >
+                      <ShoppingBag className="w-4 h-4" />
+                      Enquire / Add to Cart
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onToggleWishlist(activeProduct.id)}
+                      className="btn-neon-outline text-sm px-5"
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${
+                          wishlistIds.includes(activeProduct.id) ? 'fill-current' : ''
+                        }`}
+                      />
+                      {wishlistIds.includes(activeProduct.id) ? 'Saved' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};

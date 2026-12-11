@@ -1,0 +1,142 @@
+export type ProductCategory = 'sun_catcher' | 'dream_catcher' | 'custom';
+
+export interface Product {
+  id: string;
+  name: string;
+  category: ProductCategory;
+  colours: string;
+  size: string;
+  materials: string;
+  details: string;
+  imageUrl: string;
+  price: string; // Empty string => "Price Coming Soon"
+  featured: boolean;
+  inStock: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CustomSpec {
+  pieceType: 'Sun Catcher' | 'Dream Catcher';
+  coloursWanted: string;
+  size: 'Small' | 'Medium' | 'Large';
+  budgetOrDate: string;
+  description: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+}
+
+export interface CartItem {
+  cartItemId: string;
+  productId?: string;
+  name: string;
+  category: ProductCategory;
+  imageUrl: string;
+  colours: string;
+  size: string;
+  price: string; // Blank unless real prices enabled & set
+  quantity: number;
+  isCustom: boolean;
+  customSpec?: CustomSpec;
+}
+
+export interface StoreSettings {
+  tamEmail: string;
+  domain: string;
+  announcementText: string;
+  aboutStory: string;
+  aboutPhotoUrl: string;
+  logoUrl: string;
+  enableRealPrices: boolean;
+  currencySymbol: string;
+  updatedAt?: unknown;
+}
+
+export type OrderStatus =
+  | 'new'
+  | 'contacted'
+  | 'in_progress'
+  | 'shipped'
+  | 'completed'
+  | 'cancelled';
+
+export interface OrderItemRecord {
+  name: string;
+  category: ProductCategory;
+  colours: string;
+  size: string;
+  price: string;
+  quantity: number;
+  isCustom: boolean;
+  customDescription: string;
+  budgetOrDate: string;
+}
+
+export interface OrderRecord {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  notes: string;
+  hasCustomItems: boolean;
+  paymentMode: 'arrange_with_tam' | 'real_checkout';
+  totalDisplay: string;
+  items: OrderItemRecord[];
+  status: OrderStatus;
+  isReadByAdmin: boolean;
+  adminNotes: string;
+  createdAt?: { seconds: number; nanoseconds: number } | string;
+  updatedAt?: { seconds: number; nanoseconds: number } | string;
+}
+
+export interface MessageRecord {
+  id: string;
+  senderName: string;
+  senderEmail: string;
+  body: string;
+  isReadByAdmin: boolean;
+  status: 'new' | 'replied' | 'archived';
+  createdAt?: { seconds: number; nanoseconds: number } | string;
+  updatedAt?: { seconds: number; nanoseconds: number } | string;
+}
+
+export interface SubscriberRecord {
+  id: string;
+  email: string;
+  createdAt?: { seconds: number; nanoseconds: number } | string;
+}
+
+export type ActiveModal =
+  | 'none'
+  | 'search'
+  | 'wishlist'
+  | 'cart'
+  | 'checkout'
+  | 'thank_you'
+  | 'admin';
+
+// Cloudflare live DNS lookup types (used in Admin -> Domain & Cloudflare tab)
+export interface DnsLookupResult {
+  domain: string;
+  rootDomain: string;
+  nameservers: string[];
+  usesCloudflareNs: boolean;
+  hasRoutingRecord: boolean;
+  records: Array<{ type: string; name: string; value: string; ttl: number }>;
+  checkedAt: string;
+}
+
+export interface DomainProbeResult {
+  domain: string;
+  reachable: boolean;
+  httpsOk: boolean;
+  proxiedByCloudflare: boolean;
+  statusCode: number | null;
+  serverHeader: string | null;
+  cfRay: string | null;
+  hsts: boolean;
+  error?: string;
+}

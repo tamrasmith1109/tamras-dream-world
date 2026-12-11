@@ -1,0 +1,909 @@
+import React, { useEffect, useState } from 'react';
+import {
+  X,
+  Search,
+  Heart,
+  ShoppingBag,
+  Trash2,
+  Plus,
+  Minus,
+  ArrowRight,
+  CheckCircle2,
+  Sparkles,
+  Wand2,
+  ShieldCheck,
+} from 'lucide-react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import { categoryLabel, formatProductPrice } from '../data/defaults';
+import { BrandLogo } from './BrandLogo';
+import type {
+  ActiveModal,
+  CartItem,
+  OrderItemRecord,
+  Product,
+  StoreSettings,
+} from '../types';
+
+interface CompletedOrderSummary {
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  deliveryAddress: string;
+  totalDisplay: string;
+  itemCount: number;
+  hasCustomItems: boolean;
+  emailNote: string;
+}
+
+interface CartAndOverlaysProps {
+  activeModal: ActiveModal;
+  onClose: () => void;
+  onSetModal: (modal: ActiveModal) => void;
+  products: Product[];
+  settings: StoreSettings;
+  cart: CartItem[];
+  wishlistIds: string[];
+  onToggleWishlist: (productId: string) => void;
+  onAddToCart: (product: Product, qty?: number) => void;
+  onUpdateCartQty: (cartItemId: string, delta: number) => void;
+  onRemoveCartItem: (cartItemId: string) => void;
+  onClearCart: () => void;
+}
+
+export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
+  activeModal,
+  onClose,
+  onSetModal,
+  products,
+  settings,
+  cart,
+  wishlistIds,
+  onToggleWishlist,
+  onAddToCart,
+  onUpdateCartQty,
+  onRemoveCartItem,
+  onClearCart,
+}) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [completedOrder, setCompletedOrder] =
+    useState<CompletedOrderSummary | null>(null);
+
+  // Pre-fill checkout fields if the shopper already typed them in Custom Order
+  useEffect(() => {
+    if (activeModal === 'checkout') {
+      const customWithContact = cart.find(
+        (c) =>
+          c.isCustom &&
+          (c.customSpec?.customerName ||
+            c.customSpec?.customerEmail ||
+            c.customSpec?.customerPhone),
+      );
+      if (customWithContact?.customSpec) {
+        if (!customerName && customWithContact.customSpec.customerName) {
+          setCustomerName(customWithContact.customSpec.customerName);
+        }
+        if (!customerEmail && customWithContact.customSpec.customerEmail) {
+          setCustomerEmail(customWithContact.customSpec.customerEmail);
+        }
+        if (!customerPhone && customWithContact.customSpec.customerPhone) {
+          setCustomerPhone(customWithContact.customSpec.customerPhone);
+        }
+      }
+    }
+  }, [activeModal, cart, customerName, customerEmail, customerPhone]);
+
+  if (activeModal === 'none' || activeModal === 'admin') return null;
+
+  // Calculate cart total when real prices are enabled
+  const computeCartTotal = () => {
+    if (!settings.enableRealPrices) {
+      return {
+        label: 'Price Coming Soon',
+        isArrangeMode: true,
+      };
+    }
+    let sum = 0;
+    let hasUnpricedOrCustom = false;
+    for (const item of cart) {
+      if (item.isCustom) {
+        hasUnpricedOrCustom = true;
+        continue;
+      }
+      const pInfo = formatProductPrice(item.price, settings);
+      if (pInfo.numeric !== null) {
+        sum += pInfo.numeric * item.quantity;
+      } else {
+        hasUnpricedOrCustom = true;
+      }
+    }
+    if (sum > 0 && !hasUnpricedOrCustom) {
+      return {
+        label: `${settings.currencySymbol || '$'}${sum.toFixed(2)}`,
+        isArrangeMode: false,
+      };
+    }
+    if (sum > 0 && hasUnpricedOrCustom) {
+      return {
+        label: `${settings.currencySymbol || '$'}${sum.toFixed(2)} + Custom Quote`,
+        isArrangeMode: true,
+      };
+    }
+    return {
+      label: 'Price Coming Soon',
+      isArrangeMode: true,
+    };
+  };
+
+  const totalInfo = computeCartTotal();
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCheckoutError('');
+
+    if (cart.length === 0) {
+      setCheckoutError('Your cart is empty.');
+      return;
+    }
+    if (!customerName.trim() || !customerEmail.trim() || !deliveryAddress.trim()) {
+      setCheckoutError(
+        'Please enter your name, email address, and delivery address.',
+      );
+      return;
+    }
+
+    setPlacingOrder(true);
+    const orderNumber = `TDW-${new Date().getFullYear()}-${Math.floor(
+      1000 + Math.random() * 9000,
+    )}`;
+    const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const hasCustomItems = cart.some((item) => item.isCustom);
+
+    const itemsPayload: OrderItemRecord[] = cart.slice(0, 25).map((item) => ({
+      name: item.name.slice(0, 120),
+      category: item.category,
+      colours: item.colours.slice(0, 160),
+      size: item.size.slice(0, 80),
+      price: item.isCustom
+        ? 'Custom Quote'
+        : formatProductPrice(item.price, settings).label,
+      quantity: item.quantity,
+      isCustom: item.isCustom,
+      customDescription: item.customSpec?.description?.slice(0, 1500) || '',
+      budgetOrDate: item.customSpec?.budgetOrDate?.slice(0, 160) || '',
+    }));
+
+    const paymentMode = totalInfo.isArrangeMode
+      ? 'arrange_with_tam'
+      : 'real_checkout';
+
+    try {
+      await setDoc(doc(db, 'orders', orderId), {
+        orderNumber,
+        customerName: customerName.trim().slice(0, 120),
+        customerEmail: customerEmail.trim().slice(0, 160),
+        customerPhone: customerPhone.trim().slice(0, 40),
+        deliveryAddress: deliveryAddress.trim().slice(0, 400),
+        notes: orderNotes.trim().slice(0, 2000),
+        hasCustomItems,
+        paymentMode,
+        totalDisplay: totalInfo.label.slice(0, 60),
+        items: itemsPayload,
+        status: 'new',
+        isReadByAdmin: false,
+        adminNotes: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      setPlacingOrder(false);
+      handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
+      return;
+    }
+
+    // Build detailed email summary for Tam
+    const itemLines = itemsPayload
+      .map((it, idx) => {
+        const lines = [
+          `${idx + 1}. ${it.name} x${it.quantity} (${it.price})`,
+          `   Colours: ${it.colours} | Size: ${it.size}`,
+        ];
+        if (it.isCustom) {
+          if (it.budgetOrDate) {
+            lines.push(`   Budget / Needed By: ${it.budgetOrDate}`);
+          }
+          lines.push(`   Custom Vision: ${it.customDescription}`);
+        }
+        return lines.join('\n');
+      })
+      .join('\n\n');
+
+    const summaryText = [
+      `NEW ORDER RECEIVED — ${orderNumber}`,
+      `==========================================`,
+      `Customer: ${customerName.trim()}`,
+      `Email: ${customerEmail.trim()}`,
+      `Phone: ${customerPhone.trim() || 'Not provided'}`,
+      `Delivery Address: ${deliveryAddress.trim()}`,
+      `Payment Option: ${
+        paymentMode === 'arrange_with_tam'
+          ? 'Place Order - Tam will contact customer to arrange payment'
+          : 'Real Checkout'
+      }`,
+      `Total / Pricing: ${totalInfo.label}`,
+      ``,
+      `ITEMS ORDERED:`,
+      itemLines,
+      orderNotes.trim() ? `\nExtra Order Notes:\n${orderNotes.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    let emailNote =
+      'Your order is safely logged for Tamra and she will reach out soon!';
+    try {
+      const res = await fetch('/api/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: hasCustomItems ? 'custom_order' : 'order',
+          toEmail: settings.tamEmail?.trim() || '',
+          replyTo: customerEmail.trim(),
+          subject: `✦ NEW ${hasCustomItems ? 'CUSTOM ' : ''}ORDER ${orderNumber} — Tamra's Dream World`,
+          summaryText,
+        }),
+      });
+      const data = await res.json();
+      if (data?.delivered) {
+        emailNote =
+          'Tamra has been emailed immediately with your full order details and will contact you shortly!';
+      }
+    } catch {
+      // Order is already persisted in Firestore & live Admin notifications
+    }
+
+    const totalItems = cart.reduce((acc, i) => acc + i.quantity, 0);
+    setCompletedOrder({
+      orderNumber,
+      customerName: customerName.trim(),
+      customerEmail: customerEmail.trim(),
+      deliveryAddress: deliveryAddress.trim(),
+      totalDisplay: totalInfo.label,
+      itemCount: totalItems,
+      hasCustomItems,
+      emailNote,
+    });
+
+    onClearCart();
+    setCustomerName('');
+    setCustomerEmail('');
+    setCustomerPhone('');
+    setDeliveryAddress('');
+    setOrderNotes('');
+    setPlacingOrder(false);
+    onSetModal('thank_you');
+  };
+
+  // 1. SEARCH OVERLAY
+  if (activeModal === 'search') {
+    const q = searchTerm.trim().toLowerCase();
+    const matches = q
+      ? products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.colours.toLowerCase().includes(q) ||
+            p.materials.toLowerCase().includes(q) ||
+            p.details.toLowerCase().includes(q) ||
+            categoryLabel(p.category).toLowerCase().includes(q),
+        )
+      : products;
+
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 bg-[#04010C]/85 backdrop-blur-md flex items-start justify-center p-4 sm:pt-16 overflow-y-auto"
+        onClick={onClose}
+      >
+        <div
+          className="cosmic-panel w-full max-w-2xl p-6 sm:p-7 space-y-5 border-[#00D4FF]/65"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-display font-black uppercase text-xl sm:text-2xl heading-cosmic">
+              Search Dream World
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close search"
+              className="icon-btn-neon w-10 h-10"
+            >
+              <X className="w-5 h-5 text-[#FF6FB5]" />
+            </button>
+          </div>
+
+          <div className="relative">
+            <Search className="w-5 h-5 text-[#00D4FF] absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              autoFocus
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search sun catchers, neon pink, crescent moon, amethyst..."
+              className="cosmic-input pl-12"
+            />
+          </div>
+
+          <div className="max-h-[55vh] overflow-y-auto space-y-3 pr-1">
+            {matches.length === 0 ? (
+              <p className="text-center py-8 text-sm text-[#E9D5FF]">
+                No matching pieces found. Try another colour or create a custom piece!
+              </p>
+            ) : (
+              matches.map((item) => {
+                const pInfo = formatProductPrice(item.price, settings);
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-4 p-3 rounded-2xl bg-white/5 border border-white/10 hover:border-[#FF2E9A]/60 transition-colors"
+                  >
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="w-16 h-16 rounded-xl object-cover shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-display font-bold text-white truncate">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-[#00D4FF] truncate">{item.colours}</p>
+                      <p className="text-xs font-bold text-[#00FF9D] mt-0.5">
+                        {pInfo.label}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddToCart(item, 1);
+                        onSetModal('cart');
+                      }}
+                      className="btn-neon-primary text-xs px-4 py-2 min-h-[40px]"
+                    >
+                      Add
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. WISHLIST DRAWER
+  if (activeModal === 'wishlist') {
+    const savedProducts = products.filter((p) => wishlistIds.includes(p.id));
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 bg-[#04010C]/80 backdrop-blur-sm flex justify-end"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-md h-full bg-[#0A041C] border-l border-[#FF2E9A]/50 shadow-[-12px_0_45px_rgba(255,46,154,0.28)] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="p-5 border-b border-white/10 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Heart className="w-5 h-5 text-[#FF2E9A] fill-[#FF2E9A]" />
+              <h3 className="font-display font-black uppercase text-xl heading-cosmic">
+                Saved Favourites ({savedProducts.length})
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close wishlist"
+              className="icon-btn-neon w-10 h-10"
+            >
+              <X className="w-5 h-5 text-[#FF6FB5]" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {savedProducts.length === 0 ? (
+              <div className="text-center py-14 space-y-3">
+                <Heart className="w-10 h-10 text-[#FF6FB5]/50 mx-auto" />
+                <p className="text-[#E9D5FF] text-sm">
+                  Tap the heart icon on any sun catcher or dream catcher to save it
+                  here.
+                </p>
+              </div>
+            ) : (
+              savedProducts.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-2xl bg-white/5 border border-[#FF2E9A]/35 flex gap-3.5 items-center"
+                >
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="w-20 h-20 rounded-xl object-cover shrink-0"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <p className="font-display font-bold text-sm text-white truncate">
+                      {item.name}
+                    </p>
+                    <p className="text-xs text-[#00FF9D] font-bold">
+                      {formatProductPrice(item.price, settings).label}
+                    </p>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAddToCart(item, 1);
+                          onSetModal('cart');
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#FF2E9A] to-[#00D4FF] text-white text-xs font-display font-extrabold uppercase cursor-pointer"
+                      >
+                        Add to Cart
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleWishlist(item.id)}
+                        className="p-1.5 rounded-full text-[#E9D5FF]/70 hover:text-[#FF2E9A] cursor-pointer"
+                        aria-label="Remove from favourites"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. CART DRAWER
+  if (activeModal === 'cart') {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 bg-[#04010C]/80 backdrop-blur-sm flex justify-end"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-md h-full bg-[#0A041C] border-l border-[#00D4FF]/55 shadow-[-12px_0_45px_rgba(0,212,255,0.25)] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="p-5 border-b border-white/10 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <ShoppingBag className="w-5 h-5 text-[#00FF9D]" />
+              <h3 className="font-display font-black uppercase text-xl heading-cosmic">
+                Your Dream Cart
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close cart"
+              className="icon-btn-neon w-10 h-10"
+            >
+              <X className="w-5 h-5 text-[#FF6FB5]" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {cart.length === 0 ? (
+              <div className="text-center py-14 space-y-4">
+                <ShoppingBag className="w-12 h-12 text-[#00D4FF]/50 mx-auto" />
+                <p className="text-[#E9D5FF] text-sm">
+                  Your cart is currently empty. Explore the gallery or build a custom
+                  dream catcher!
+                </p>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="btn-neon-primary text-xs"
+                >
+                  Explore Creations
+                </button>
+              </div>
+            ) : (
+              cart.map((item) => {
+                const pInfo = item.isCustom
+                  ? { label: 'Custom Order — Quote From Tam', isComingSoon: true }
+                  : formatProductPrice(item.price, settings);
+
+                return (
+                  <div
+                    key={item.cartItemId}
+                    className="p-4 rounded-2xl bg-white/5 border border-[#7B2FFF]/45 space-y-3"
+                  >
+                    <div className="flex gap-3.5">
+                      {item.isCustom ? (
+                        <div className="w-20 h-20 rounded-xl bg-gradient-to-br from-[#FF2E9A]/35 via-[#7B2FFF]/35 to-[#00D4FF]/35 border border-[#00FF9D]/60 flex items-center justify-center shrink-0">
+                          <Wand2 className="w-8 h-8 text-[#00FF9D]" />
+                        </div>
+                      ) : (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="w-20 h-20 rounded-xl object-cover shrink-0"
+                        />
+                      )}
+
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <p className="font-display font-bold text-sm text-white leading-snug">
+                          {item.name}
+                        </p>
+                        <p className="text-xs text-[#00D4FF] truncate">
+                          {item.colours} • {item.size}
+                        </p>
+                        <p className="text-xs font-extrabold text-[#00FF9D]">
+                          {pInfo.label}
+                        </p>
+                      </div>
+                    </div>
+
+                    {item.isCustom && item.customSpec && (
+                      <div className="rounded-xl bg-[#070312]/80 border border-[#FF6FB5]/30 p-2.5 text-xs text-[#E9D5FF] space-y-1">
+                        {item.customSpec.budgetOrDate && (
+                          <p>
+                            <strong className="text-[#FFD166]">Budget / Date:</strong>{' '}
+                            {item.customSpec.budgetOrDate}
+                          </p>
+                        )}
+                        <p className="line-clamp-3">
+                          <strong className="text-[#FF6FB5]">Vision:</strong>{' '}
+                          {item.customSpec.description}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="flex items-center gap-2 rounded-full bg-white/5 border border-white/15 px-1.5 py-1">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCartQty(item.cartItemId, -1)}
+                          aria-label="Decrease quantity"
+                          className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-xs font-black text-white">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCartQty(item.cartItemId, 1)}
+                          aria-label="Increase quantity"
+                          className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onRemoveCartItem(item.cartItemId)}
+                        className="inline-flex items-center gap-1 text-xs text-[#FF6FB5] hover:text-white cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {cart.length > 0 && (
+            <div className="p-5 border-t border-white/10 bg-[#070312]/90 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                  Estimated Total
+                </span>
+                <span className="font-display font-black text-lg text-[#00FF9D]">
+                  {totalInfo.label}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSetModal('checkout')}
+                className="btn-neon-green w-full text-sm"
+              >
+                Proceed To Checkout
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 4. CHECKOUT MODAL (Includes Small BrandLogo!)
+  if (activeModal === 'checkout') {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 bg-[#04010C]/88 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+        onClick={onClose}
+      >
+        <div
+          className="cosmic-panel w-full max-w-4xl my-auto p-6 sm:p-8 border-[#FF2E9A]/60 shadow-[0_0_60px_rgba(255,46,154,0.32),0_0_55px_rgba(0,212,255,0.28)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header with Small Logo */}
+          <div className="flex items-center justify-between gap-4 pb-5 mb-6 border-b border-white/10">
+            <div className="flex items-center gap-4">
+              <BrandLogo logoUrl={settings.logoUrl} size="small" className="w-16 h-16 sm:w-20 sm:h-20" />
+              <div>
+                <h3 className="font-display font-black uppercase text-2xl sm:text-3xl heading-cosmic">
+                  Dream World Checkout
+                </h3>
+                <p className="text-xs sm:text-sm text-[#7CF2C0]">
+                  Normal &amp; custom orders — Tamra personally reviews every order.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close checkout"
+              className="icon-btn-neon w-10 h-10 shrink-0"
+            >
+              <X className="w-5 h-5 text-[#FF6FB5]" />
+            </button>
+          </div>
+
+          <form
+            onSubmit={handlePlaceOrder}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-7"
+          >
+            {/* Left: Customer & Delivery Details */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Your full name"
+                    className="cosmic-input"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#FF6FB5]">
+                    Email Address *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="cosmic-input"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="Best number for order updates"
+                  className="cosmic-input"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                  Delivery Address *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  placeholder="Street address, suburb/city, postcode, and country (we ship worldwide!)"
+                  className="cosmic-input resize-y"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                  Extra Notes (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  placeholder="Gift wrap note, delivery instructions, or anything else for Tam..."
+                  className="cosmic-input resize-y"
+                />
+              </div>
+
+              {/* Payment Mode Box */}
+              <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/60 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-[#00FF9D] font-display font-extrabold uppercase text-xs tracking-wider">
+                  <ShieldCheck className="w-4 h-4" />
+                  Payment Method
+                </div>
+                <p className="text-sm text-white font-semibold">
+                  {totalInfo.isArrangeMode
+                    ? 'Place Order — Tam will contact you to arrange payment'
+                    : `Confirmed Total: ${totalInfo.label} — Tam will send your payment link & shipping confirmation`}
+                </p>
+                <p className="text-xs text-[#E9D5FF]/80">
+                  No card is charged today. Once you place your order, Tam receives every
+                  detail immediately and follows up personally.
+                </p>
+              </div>
+
+              {checkoutError && (
+                <div className="rounded-xl bg-[#FF2E9A]/20 border border-[#FF2E9A] px-4 py-2.5 text-sm text-white">
+                  {checkoutError}
+                </div>
+              )}
+            </div>
+
+            {/* Right: Order Summary */}
+            <div className="lg:col-span-5 flex flex-col justify-between gap-5 rounded-3xl bg-white/5 border border-[#7B2FFF]/45 p-5">
+              <div className="space-y-3">
+                <h4 className="font-display font-extrabold uppercase text-sm tracking-wider text-[#FFD166]">
+                  Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} items)
+                </h4>
+
+                <div className="max-h-64 overflow-y-auto space-y-3 pr-1">
+                  {cart.map((item) => (
+                    <div
+                      key={item.cartItemId}
+                      className="rounded-xl bg-[#070312]/80 border border-white/10 p-3 space-y-1"
+                    >
+                      <div className="flex justify-between gap-2 text-sm font-bold text-white">
+                        <span>
+                          {item.name} ×{item.quantity}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#00D4FF]">
+                        {item.colours} • {item.size}
+                      </p>
+                      <p className="text-xs font-bold text-[#00FF9D]">
+                        {item.isCustom
+                          ? 'Custom Quote'
+                          : formatProductPrice(item.price, settings).label}
+                      </p>
+                      {item.isCustom && item.customSpec && (
+                        <p className="text-xs text-[#E9D5FF]/85 pt-1 border-t border-white/10">
+                          <strong className="text-[#FF6FB5]">Custom details:</strong>{' '}
+                          {item.customSpec.description}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-4 pt-3 border-t border-white/10">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                    Order Total
+                  </span>
+                  <span className="font-display font-black text-xl text-[#FFD166]">
+                    {totalInfo.label}
+                  </span>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={placingOrder}
+                  className="btn-neon-primary w-full text-sm disabled:opacity-60"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {placingOrder ? 'Sending Order To Tam...' : 'Place Order Now'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // 5. THANK YOU PAGE MODAL (Includes Small BrandLogo!)
+  if (activeModal === 'thank_you' && completedOrder) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 bg-[#04010C]/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+        onClick={onClose}
+      >
+        <div
+          className="cosmic-panel w-full max-w-xl p-7 sm:p-10 text-center space-y-6 border-[#00FF9D]/70 shadow-[0_0_65px_rgba(0,255,157,0.3),0_0_55px_rgba(255,46,154,0.28)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex flex-col items-center gap-4">
+            <BrandLogo logoUrl={settings.logoUrl} size="small" />
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-xs font-display font-black uppercase tracking-widest">
+              <CheckCircle2 className="w-4 h-4" />
+              Order Confirmed
+            </div>
+          </div>
+
+          <h3 className="font-display font-black uppercase text-3xl sm:text-4xl heading-cosmic">
+            THANK YOU, {completedOrder.customerName}!
+          </h3>
+
+          <p className="text-[#E9D5FF] text-sm sm:text-base leading-relaxed">
+            {completedOrder.emailNote}
+          </p>
+
+          <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/45 p-5 text-left space-y-2 text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="text-[#E9D5FF]/75">Order Reference:</span>
+              <span className="font-display font-black text-[#FFD166]">
+                {completedOrder.orderNumber}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#E9D5FF]/75">Items:</span>
+              <span className="font-bold text-white">
+                {completedOrder.itemCount}{' '}
+                {completedOrder.hasCustomItems ? '(Includes Custom Piece)' : ''}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#E9D5FF]/75">Pricing / Payment:</span>
+              <span className="font-bold text-[#00FF9D]">
+                {completedOrder.totalDisplay}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-white/10">
+              <span className="text-[#E9D5FF]/75 block text-xs">Shipping to:</span>
+              <span className="text-white text-xs sm:text-sm">
+                {completedOrder.deliveryAddress}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-neon-primary w-full sm:w-auto px-10 text-sm"
+          >
+            Back To Tamra&apos;s Dream World
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+};
