@@ -13,6 +13,7 @@ import suncatcher19Img from '../assets/images/suncatcher_19_purple_lotus.png';
 import suncatcher20Img from '../assets/images/suncatcher_20_moon_sun_agate.png';
 import suncatcher21Img from '../assets/images/suncatcher_21_rainbow_tree_of_life.png';
 import suncatcher22Img from '../assets/images/suncatcher_22_blue_tree_of_life.png';
+import { DREAMCATCHER_PRODUCTS } from './dreamcatchersCatalog';
 import type { Product, StoreSettings } from '../types';
 
 export const DEFAULT_LOGO_URL = logoImg;
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
 
 // Default catalogue — ALL prices are intentionally blank ("Price Coming Soon")
 export const DEFAULT_PRODUCTS: Product[] = [
+  ...DREAMCATCHER_PRODUCTS,
   {
     id: 'suncatcher-14-pink-drop',
     name: 'Pink Drop — Pink & Clear Crystal Drop Suncatcher',

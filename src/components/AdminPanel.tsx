@@ -290,11 +290,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       productForm.id ||
       `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+    const existingProd = isEdit
+      ? products.find((p) => p.id === productId)
+      : undefined;
+
+    const derivedTags = productForm.colours
+      .split(/[,/—]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
     const nextProduct: Product = {
       id: productId,
+      ...(existingProd?.productNumber !== undefined
+        ? { productNumber: existingProd.productNumber }
+        : {}),
       name: productForm.name.trim().slice(0, 120),
       category: productForm.category,
       colours: (productForm.colours.trim() || 'Custom Colours').slice(0, 160),
+      colourTags: existingProd?.colourTags?.length
+        ? existingProd.colourTags
+        : derivedTags.length > 0
+          ? derivedTags
+          : ['Custom'],
       size: (productForm.size.trim() || 'Medium').slice(0, 80),
       materials: (productForm.materials.trim() || 'Handmade mixed media').slice(
         0,
@@ -304,6 +321,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       whatsIncluded: productForm.whatsIncluded.trim().slice(0, 1000),
       care: productForm.care.trim().slice(0, 500),
       imageUrl: productForm.imageUrl.trim(),
+      imageAltText:
+        existingProd?.imageAltText ||
+        `${productForm.name.trim()} — ${productForm.colours.trim() || 'Handmade'}`,
       price: productForm.price.trim().slice(0, 40),
       featured: productForm.featured,
       inStock: productForm.inStock,

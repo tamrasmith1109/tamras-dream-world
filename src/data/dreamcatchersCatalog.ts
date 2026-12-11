@@ -1,0 +1,883 @@
+import dc01Img from '../assets/images/DC-01.jpg';
+import dc02Img from '../assets/images/DC-02.jpg';
+import dc03Img from '../assets/images/DC-03.jpg';
+import dc04Img from '../assets/images/DC-04.jpg';
+import dc05Img from '../assets/images/DC-05.jpg';
+import dc06Img from '../assets/images/DC-06.jpg';
+import dc07Img from '../assets/images/DC-07.jpg';
+import dc08Img from '../assets/images/DC-08.jpg';
+import dc09Img from '../assets/images/DC-09.jpg';
+import dc10Img from '../assets/images/DC-10.jpg';
+import dc11Img from '../assets/images/DC-11.jpg';
+import dc12Img from '../assets/images/DC-12.jpg';
+import dc13Img from '../assets/images/DC-13.jpg';
+import dc14Img from '../assets/images/DC-14.jpg';
+import dc15Img from '../assets/images/DC-15.jpg';
+import dc16Img from '../assets/images/DC-16.jpg';
+import dc17Img from '../assets/images/DC-17.jpg';
+import dc18Img from '../assets/images/DC-18.jpg';
+import dc19Img from '../assets/images/DC-19.jpg';
+import dc20Img from '../assets/images/DC-20.jpg';
+import dc21Img from '../assets/images/DC-21.jpg';
+import dc22Img from '../assets/images/DC-22.jpg';
+import dc23Img from '../assets/images/DC-23.jpg';
+import dc24Img from '../assets/images/DC-24.jpg';
+import dc25Img from '../assets/images/DC-25.jpg';
+import dc26Img from '../assets/images/DC-26.jpg';
+import dc27Img from '../assets/images/DC-27.jpg';
+import dc28Img from '../assets/images/DC-28.jpg';
+import dc29Img from '../assets/images/DC-29.jpg';
+import dc30Img from '../assets/images/DC-30.jpg';
+import dc31Img from '../assets/images/DC-31.jpg';
+import dc32Img from '../assets/images/DC-32.jpg';
+import dc33Img from '../assets/images/DC-33.jpg';
+import dc34Img from '../assets/images/DC-34.jpg';
+import type { Product } from '../types';
+
+export const DREAMCATCHER_PRODUCTS: Product[] = [
+{
+  "id": "DC-01",
+  "productNumber": 1,
+  "name": "Pink Star Macrame — Pink Star Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Pink, blush pink, white, cream, gold",
+  "colourTags": [
+    "Pink",
+    "blush pink",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Star width: Approx. 22cm",
+  "materials": "Cotton macrame cord in pink + cream, metal star frame wrapped in cord, cotton webbing, wooden + acrylic beads, faux feathers in pink + white",
+  "details": "Meet Pink Star — a soft pink star macrame dreamcatcher. It features a pink star web, beaded strands and long pink and white feathers. Hang it in a bedroom, nursery or sunny window for sweet, dreamy vibes. Lightweight and handmade-style. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Pink Star Macrame / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc01Img,
+  "imageAltText": "Pink Star Macrame — Pink Star Dreamcatcher — Pink, blush pink, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-02",
+  "productNumber": 2,
+  "name": "Pastel Moon Dreamcatcher — Pastel Moon & Feathers",
+  "category": "dream_catcher",
+  "colours": "Pastel pink, lavender, mint, cream, white, gold",
+  "colourTags": [
+    "Pastel pink",
+    "lavender",
+    "mint",
+    "cream",
+    "white",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Moon width: Approx. 20cm",
+  "materials": "Cotton macrame cord in pastel colours, metal moon frame, cotton webbing, wooden + acrylic beads, faux feathers in pastel + white",
+  "details": "Meet Pastel Moon — a soft pastel moon dreamcatcher. It features a pastel moon web, beaded strands and long pastel feathers. Perfect for a nursery, bedroom or calm corner. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Pastel Moon Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc02Img,
+  "imageAltText": "Pastel Moon Dreamcatcher — Pastel Moon & Feathers — Pastel pink, lavender, mint, cream, white, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-03",
+  "productNumber": 3,
+  "name": "White Circle Dreamcatcher — White Boho Circle",
+  "category": "dream_catcher",
+  "colours": "White, cream, beige, gold",
+  "colourTags": [
+    "White",
+    "cream",
+    "beige",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in white + cream, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in white + cream",
+  "details": "Meet White Circle — a clean white boho dreamcatcher. It features a white web, beaded strands and long white feathers. Perfect for a bedroom, living room or minimal boho space. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x White Circle Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc03Img,
+  "imageAltText": "White Circle Dreamcatcher — White Boho Circle — White, cream, beige, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-04",
+  "productNumber": 4,
+  "name": "Green Dreamcatcher — Forest Green Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Green, sage, mint, white, cream, gold",
+  "colourTags": [
+    "Green",
+    "sage",
+    "mint",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in green + cream, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in green + white",
+  "details": "Meet Green Dreamcatcher — a fresh forest green dreamcatcher. It features a green web, beaded strands and long green and white feathers. Perfect for a bedroom, plant corner or nature-themed room. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Green Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc04Img,
+  "imageAltText": "Green Dreamcatcher — Forest Green Dreamcatcher — Green, sage, mint, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-05",
+  "productNumber": 5,
+  "name": "White Tree of Life — White Tree of Life Macrame",
+  "category": "dream_catcher",
+  "colours": "White, cream, beige, gold",
+  "colourTags": [
+    "White",
+    "cream",
+    "beige",
+    "gold"
+  ],
+  "size": "Total length: Approx. 72cm / Circle: Approx. 20cm",
+  "materials": "Cotton macrame cord in white + cream, metal circle frame, copper-tone wire tree, wooden + acrylic beads, faux feathers",
+  "details": "Meet White Tree of Life — a white Tree of Life macrame. It features a white wire tree inside a circle, beaded strands and white feathers. Perfect for a bedroom, living room or as a meaningful gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x White Tree of Life / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc05Img,
+  "imageAltText": "White Tree of Life — White Tree of Life Macrame — White, cream, beige, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-06",
+  "productNumber": 6,
+  "name": "White Heart Dreamcatcher — White Heart Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "White, cream, blush pink, gold",
+  "colourTags": [
+    "White",
+    "cream",
+    "blush pink",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Heart width: Approx. 20cm",
+  "materials": "Cotton macrame cord in white + cream, metal heart frame, cotton webbing, wooden + acrylic beads, faux feathers in white + blush",
+  "details": "Meet White Heart — a sweet white heart dreamcatcher. It features a heart web, beaded strands and long white feathers. Perfect for a bedroom, nursery or Valentine gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x White Heart Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc06Img,
+  "imageAltText": "White Heart Dreamcatcher — White Heart Dreamcatcher — White, cream, blush pink, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-07",
+  "productNumber": 7,
+  "name": "Purple / Green Beaded Wall Hanging — Lavender & Green Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, green, sage, white, gold",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "green",
+    "sage",
+    "white",
+    "gold"
+  ],
+  "size": "Total length: Approx. 75cm / Width: Approx. 22cm",
+  "materials": "Cotton macrame cord in purple + green, metal rings, cotton webbing, wooden + acrylic + glass-style beads, faux feathers",
+  "details": "Meet Lavender & Green — a purple and green beaded wall hanging. It features layered webs, beaded strands and long purple, green and white feathers. Perfect for a bedroom or boho wall. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Purple / Green Beaded Wall Hanging / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc07Img,
+  "imageAltText": "Purple / Green Beaded Wall Hanging — Lavender & Green Dreamcatcher — Purple, lavender, green, sage, white, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-08",
+  "productNumber": 8,
+  "name": "Rainbow Macrame — Rainbow Sky Macrame",
+  "category": "dream_catcher",
+  "colours": "Rainbow — red, orange, yellow, green, blue, purple, white",
+  "colourTags": [
+    "Rainbow",
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "blue",
+    "purple",
+    "white"
+  ],
+  "size": "Total length: Approx. 70cm / Width: Approx. 22cm",
+  "materials": "Cotton macrame cord in rainbow + white, metal frame, cotton webbing, wooden + acrylic beads, faux feathers in rainbow + white",
+  "details": "Meet Rainbow Sky — a bright rainbow macrame. It features a rainbow web, beaded strands and rainbow feathers. Perfect for a kids room, playroom or cheerful gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Rainbow Macrame / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc08Img,
+  "imageAltText": "Rainbow Macrame — Rainbow Sky Macrame — Rainbow — red, orange, yellow, green, blue, purple, white dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-09",
+  "productNumber": 9,
+  "name": "Purple Star Macrame — Purple Star Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, black, white, gold",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "black",
+    "white",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Star width: Approx. 22cm",
+  "materials": "Cotton macrame cord in purple + black, metal star frame, cotton webbing, wooden + acrylic beads, faux feathers in purple + black",
+  "details": "Meet Purple Star — a bold purple star dreamcatcher. It features a purple star web, beaded strands and purple and black feathers. Perfect for a bedroom, teen room or celestial gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Purple Star Macrame / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc09Img,
+  "imageAltText": "Purple Star Macrame — Purple Star Dreamcatcher — Purple, lavender, black, white, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-10",
+  "productNumber": 10,
+  "name": "Purple Star Macrame 2 — Outer Space Star",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, black, white, silver",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "black",
+    "white",
+    "silver"
+  ],
+  "size": "Total length: Approx. 70cm / Star width: Approx. 22cm",
+  "materials": "Cotton macrame cord in purple + black, metal star frame, cotton webbing, wooden + acrylic beads, faux feathers",
+  "details": "Meet Outer Space Star — a deep purple star dreamcatcher for night-sky vibes. Features star web, beaded strands and purple feathers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Purple Star Macrame 2 / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc10Img,
+  "imageAltText": "Purple Star Macrame 2 — Outer Space Star — Purple, lavender, black, white, silver dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-11",
+  "productNumber": 11,
+  "name": "Purple Moon Macrame — Purple Night Moon",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, white, cream, gold",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 72cm / Moon width: Approx. 20cm",
+  "materials": "Cotton macrame cord in purple + cream, metal moon frame, cotton webbing, wooden + acrylic beads, faux feathers in purple + white",
+  "details": "Meet Purple Night Moon — a dreamy purple crescent moon. Features moon web, beaded strands and purple and white feathers. Perfect for bedroom or meditation corner. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Purple Moon Macrame / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc11Img,
+  "imageAltText": "Purple Moon Macrame — Purple Night Moon — Purple, lavender, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-12",
+  "productNumber": 12,
+  "name": "Black + Green Dreamcatcher — Forest Black & Green",
+  "category": "dream_catcher",
+  "colours": "Black, dark green, sage, white, cream, gold",
+  "colourTags": [
+    "Black",
+    "dark green",
+    "sage",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in black + green, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in black + green + white",
+  "details": "Meet Forest Black & Green — a bold black and green dreamcatcher. Features web, beaded strands and black and green feathers. Perfect for living room or nature room. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Black + Green Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc12Img,
+  "imageAltText": "Black + Green Dreamcatcher — Forest Black & Green — Black, dark green, sage, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-13",
+  "productNumber": 13,
+  "name": "Green Leaf Dreamcatcher — Tropical Leaf Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Green, mint, sage, white, cream, gold",
+  "colourTags": [
+    "Green",
+    "mint",
+    "sage",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in green + cream, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in green + white",
+  "details": "Meet Tropical Leaf — a fresh green leaf dreamcatcher. Features green web, beaded strands and green and white feathers. Perfect for plant corner or bedroom. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Green Leaf Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc13Img,
+  "imageAltText": "Green Leaf Dreamcatcher — Tropical Leaf Dreamcatcher — Green, mint, sage, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-14",
+  "productNumber": 14,
+  "name": "Light Blue Dreamcatcher — Pastel Blue Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Light blue, aqua, white, cream, gold",
+  "colourTags": [
+    "Light blue",
+    "aqua",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in light blue + white, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in blue + white",
+  "details": "Meet Pastel Blue — a calm light blue dreamcatcher. Features blue web, beaded strands and blue and white feathers. Perfect for nursery, bedroom or coastal room. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Light Blue Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc14Img,
+  "imageAltText": "Light Blue Dreamcatcher — Pastel Blue Dreamcatcher — Light blue, aqua, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-15",
+  "productNumber": 15,
+  "name": "White Owl Macrame — White Owl Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "White, cream, beige, brown, gold",
+  "colourTags": [
+    "White",
+    "cream",
+    "beige",
+    "brown",
+    "gold"
+  ],
+  "size": "Total length: Approx. 72cm / Owl width: Approx. 20cm",
+  "materials": "Cotton macrame cord in white + cream, metal owl frame, cotton webbing, wooden + acrylic beads, faux feathers",
+  "details": "Meet White Owl — a wise white owl macrame. Features owl shape, web, beaded strands and white feathers. Perfect for bedroom, nursery or owl lovers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x White Owl Macrame / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc15Img,
+  "imageAltText": "White Owl Macrame — White Owl Dreamcatcher — White, cream, beige, brown, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-16",
+  "productNumber": 16,
+  "name": "White Moon Macrame — Moonlight White Moon",
+  "category": "dream_catcher",
+  "colours": "White, cream, silver, gold",
+  "colourTags": [
+    "White",
+    "cream",
+    "silver",
+    "gold"
+  ],
+  "size": "Total length: Approx. 72cm / Moon width: Approx. 20cm",
+  "materials": "Cotton macrame cord in white + cream, metal moon frame, cotton webbing, wooden + acrylic beads, faux feathers in white + cream",
+  "details": "Meet Moonlight White Moon — a glowing white crescent moon. Features moon web, beaded strands and white feathers. Perfect for bedroom, nursery or moon lovers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x White Moon Macrame / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc16Img,
+  "imageAltText": "White Moon Macrame — Moonlight White Moon — White, cream, silver, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-17",
+  "productNumber": 17,
+  "name": "Multi-Colour Dreamcatcher — Desert Sunset Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Multi-colour — brown, rust, teal, blue, white, cream",
+  "colourTags": [
+    "Multi-colour",
+    "brown",
+    "rust",
+    "teal",
+    "blue",
+    "white",
+    "cream"
+  ],
+  "size": "Total length: Approx. 78cm / Largest ring: Approx. 22cm",
+  "materials": "Cotton macrame cord in multi-colour, 3x metal rings, cotton webbing, wooden + acrylic beads, faux feathers in multi-colour",
+  "details": "Meet Desert Sunset — a warm multi-colour triple dreamcatcher. Features three webs, beaded strands and long multi-colour feathers. Perfect for large wall or living room statement. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Multi-Colour Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc17Img,
+  "imageAltText": "Multi-Colour Dreamcatcher — Desert Sunset Dreamcatcher — Multi-colour — brown, rust, teal, blue, white, cream dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-18",
+  "productNumber": 18,
+  "name": "Green Leaf Dreamcatcher 2 — Deep Forest Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Green, forest green, teal, white, cream, gold",
+  "colourTags": [
+    "Green",
+    "forest green",
+    "teal",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in green + teal, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in green + white",
+  "details": "Meet Deep Forest — a deep green forest dreamcatcher. Features green web, beaded strands and green feathers. Perfect for bedroom or nature room. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Green Leaf Dreamcatcher 2 / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc18Img,
+  "imageAltText": "Green Leaf Dreamcatcher 2 — Deep Forest Dreamcatcher — Green, forest green, teal, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-19",
+  "productNumber": 19,
+  "name": "Crimson Twin Dreamcatcher — Red, Black & White Double Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Red, black, white, cream, burgundy, gold",
+  "colourTags": [
+    "Red",
+    "black",
+    "white",
+    "cream",
+    "burgundy",
+    "gold"
+  ],
+  "size": "Total length: Approx. 75cm / Large ring: Approx. 20cm / Small ring: Approx. 12cm",
+  "materials": "Cotton macrame cord in red, black + white, metal rings, cotton webbing, wooden + acrylic beads, faux feathers in red, black + white",
+  "details": "Meet Crimson Twin — a bold double dreamcatcher in red, black and white. Features two webbed rings, beaded centre and long red, black and white feathers. Perfect for bedroom, teen room or bold boho gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Crimson Twin Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc19Img,
+  "imageAltText": "Crimson Twin Dreamcatcher — Red, Black & White Double Dreamcatcher — Red, black, white, cream, burgundy, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-20",
+  "productNumber": 20,
+  "name": "Cosmic Star Dreamcatcher — Brown Star Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Brown, tan, beige, cream, gold, white",
+  "colourTags": [
+    "Brown",
+    "tan",
+    "beige",
+    "cream",
+    "gold",
+    "white"
+  ],
+  "size": "Total length: Approx. 70cm / Star width: Approx. 22cm",
+  "materials": "Cotton macrame cord in brown + beige, metal star frame, cotton webbing, wooden + acrylic beads, faux feathers in brown + cream",
+  "details": "Meet Cosmic Star — a warm brown star dreamcatcher. Features star web, beaded strands and brown and cream feathers. Perfect for bedroom or celestial gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Cosmic Star Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc20Img,
+  "imageAltText": "Cosmic Star Dreamcatcher — Brown Star Dreamcatcher — Brown, tan, beige, cream, gold, white dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-21",
+  "productNumber": 21,
+  "name": "Luna Brown Moon Dreamcatcher — Brown Crescent Moon",
+  "category": "dream_catcher",
+  "colours": "Brown, tan, beige, cream, gold, white",
+  "colourTags": [
+    "Brown",
+    "tan",
+    "beige",
+    "cream",
+    "gold",
+    "white"
+  ],
+  "size": "Total length: Approx. 75cm / Moon width: Approx. 20cm",
+  "materials": "Cotton macrame cord in brown + beige, metal moon frame, cotton webbing, wooden + acrylic beads, faux feathers in brown + cream",
+  "details": "Meet Luna Brown Moon — a warm brown crescent moon. Features moon web, beaded strands and brown and cream feathers. Perfect for bedroom, nursery or calm gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Luna Brown Moon Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc21Img,
+  "imageAltText": "Luna Brown Moon Dreamcatcher — Brown Crescent Moon — Brown, tan, beige, cream, gold, white dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-22",
+  "productNumber": 22,
+  "name": "Rainbow Valley Dreamcatcher — Rainbow Circle Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Rainbow — red, orange, yellow, green, blue, purple, pink, cream",
+  "colourTags": [
+    "Rainbow",
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "blue",
+    "purple",
+    "pink",
+    "cream"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in rainbow + cream, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in rainbow + cream",
+  "details": "Meet Rainbow Valley — a bright rainbow dreamcatcher. Features rainbow web, rainbow ring and rainbow and cream feathers. Perfect for kids room or cheerful gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Rainbow Valley Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc22Img,
+  "imageAltText": "Rainbow Valley Dreamcatcher — Rainbow Circle Dreamcatcher — Rainbow — red, orange, yellow, green, blue, purple, pink, cream dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-23",
+  "productNumber": 23,
+  "name": "Twilight Dreamcatcher — Purple & Blue Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, blue, light blue, white, cream, gold",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "blue",
+    "light blue",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in purple, blue + white, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in purple, blue + white",
+  "details": "Meet Twilight — a dreamy purple and blue dreamcatcher like a sunset sky. Features purple-blue web, beaded strands and purple, blue and white feathers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Twilight Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc23Img,
+  "imageAltText": "Twilight Dreamcatcher — Purple & Blue Dreamcatcher — Purple, lavender, blue, light blue, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-24",
+  "productNumber": 24,
+  "name": "Ocean Moon & Star Dreamcatcher — Blue Moon + Star",
+  "category": "dream_catcher",
+  "colours": "Blue, turquoise, aqua, light blue, white, cream, gold",
+  "colourTags": [
+    "Blue",
+    "turquoise",
+    "aqua",
+    "light blue",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 75cm / Moon + Star width: Approx. 22cm",
+  "materials": "Cotton macrame cord in blue, turquoise + white, metal moon + star frames, cotton webbing, wooden + acrylic beads, faux feathers",
+  "details": "Meet Ocean Moon & Star — a blue moon and star dreamcatcher. Features moon and star webs, beaded strands and blue, turquoise and white feathers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Ocean Moon & Star Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc24Img,
+  "imageAltText": "Ocean Moon & Star Dreamcatcher — Blue Moon + Star — Blue, turquoise, aqua, light blue, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-25",
+  "productNumber": 25,
+  "name": "Mint Forest Dreamcatcher — Mint & Black Leaf Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Mint, sage green, black, white, cream, gold",
+  "colourTags": [
+    "Mint",
+    "sage green",
+    "black",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in mint, black + white, metal ring, cotton webbing, wooden + acrylic beads, faux feathers in mint, black + white",
+  "details": "Meet Mint Forest — a fresh mint and black dreamcatcher. Features mint and black web, beaded strands and mint, black and white feathers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Mint Forest Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc25Img,
+  "imageAltText": "Mint Forest Dreamcatcher — Mint & Black Leaf Dreamcatcher — Mint, sage green, black, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-26",
+  "productNumber": 26,
+  "name": "Desert Trio Dreamcatcher — Brown & White Triple Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Brown, tan, beige, white, cream, gold",
+  "colourTags": [
+    "Brown",
+    "tan",
+    "beige",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 80cm / Largest ring: Approx. 20cm / Two small: Approx. 12cm",
+  "materials": "Cotton macrame cord in brown, beige + white, 3x metal rings, cotton webbing, wooden + acrylic beads, faux feathers in brown + white",
+  "details": "Meet Desert Trio — a warm brown and white triple dreamcatcher. Features three webs, beaded strands and brown and white feathers. Perfect for large wall or living room. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Desert Trio Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc26Img,
+  "imageAltText": "Desert Trio Dreamcatcher — Brown & White Triple Dreamcatcher — Brown, tan, beige, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-27",
+  "productNumber": 27,
+  "name": "Sunny Happy Dreamcatcher — Yellow Smiley Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Yellow, gold, white, cream, brown, black",
+  "colourTags": [
+    "Yellow",
+    "gold",
+    "white",
+    "cream",
+    "brown",
+    "black"
+  ],
+  "size": "Total length: Approx. 70cm / Ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in yellow, white + cream, metal ring, cotton webbing, yellow smiley charm, wooden + acrylic beads, faux feathers in yellow + white",
+  "details": "Meet Sunny Happy — a happy yellow dreamcatcher with a smiley face. Features yellow web, smiley centre and yellow and white feathers. Perfect for kids room or cheerful gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Sunny Happy Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc27Img,
+  "imageAltText": "Sunny Happy Dreamcatcher — Yellow Smiley Dreamcatcher — Yellow, gold, white, cream, brown, black dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-28",
+  "productNumber": 28,
+  "name": "Blue Tiger Dreamcatcher — Blue Tiger Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Blue, turquoise, brown, white, cream, black, gold",
+  "colourTags": [
+    "Blue",
+    "turquoise",
+    "brown",
+    "white",
+    "cream",
+    "black",
+    "gold"
+  ],
+  "size": "Total length: Approx. 78cm / Circle: Approx. 22cm",
+  "materials": "Cotton macrame cord in blue + brown, metal ring, printed tiger centre, cotton webbing, wooden + acrylic beads, faux feathers in blue, brown + white",
+  "details": "Meet Blue Tiger — a bold blue tiger dreamcatcher. Features tiger print centre, beaded strands and blue, brown and white feathers. Perfect for bedroom or animal lovers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Blue Tiger Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc28Img,
+  "imageAltText": "Blue Tiger Dreamcatcher — Blue Tiger Dreamcatcher — Blue, turquoise, brown, white, cream, black, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-29",
+  "productNumber": 29,
+  "name": "Purple Tree Dreamcatcher — Purple Tree of Life Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, white, black, gold",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "white",
+    "black",
+    "gold"
+  ],
+  "size": "Total length: Approx. 75cm / Circle: Approx. 20cm",
+  "materials": "Cotton macrame cord in purple + white, metal rings, wire Tree of Life, acrylic / resin imitation chips, wooden + acrylic beads, faux feathers in purple, white + black",
+  "details": "Meet Purple Tree — a purple Tree of Life dreamcatcher. Features purple tree inside circle, beaded strands and purple, white and black feathers. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Purple Tree Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc29Img,
+  "imageAltText": "Purple Tree Dreamcatcher — Purple Tree of Life Dreamcatcher — Purple, lavender, white, black, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-30",
+  "productNumber": 30,
+  "name": "Green Double Dreamcatcher — Green Double Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Green, teal, mint, white, cream, gold",
+  "colourTags": [
+    "Green",
+    "teal",
+    "mint",
+    "white",
+    "cream",
+    "gold"
+  ],
+  "size": "Total length: Approx. 78cm / Two rings: Approx. 18cm + 16cm",
+  "materials": "Cotton macrame cord in green + mint, 2x metal rings, cotton webbing, wooden + acrylic beads, faux feathers in green, white + teal",
+  "details": "Meet Green Double — a fresh green double dreamcatcher. Features two webs, beaded strands and green and white feathers. Perfect for bedroom or nature room. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Green Double Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc30Img,
+  "imageAltText": "Green Double Dreamcatcher — Green Double Dreamcatcher — Green, teal, mint, white, cream, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-31",
+  "productNumber": 31,
+  "name": "Pink Triple Dreamcatcher — Pink Triple Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Pink, blush pink, beige, brown, white, gold",
+  "colourTags": [
+    "Pink",
+    "blush pink",
+    "beige",
+    "brown",
+    "white",
+    "gold"
+  ],
+  "size": "Total length: Approx. 80cm / Largest ring: Approx. 20cm",
+  "materials": "Cotton macrame cord in pink + beige, 3x metal rings, cotton webbing, wooden + acrylic beads, faux feathers in pink, brown + white",
+  "details": "Meet Pink Triple — a soft pink triple dreamcatcher. Features three webs, beaded strands and pink and brown feathers. Perfect for bedroom, nursery or boho wall. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Pink Triple Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc31Img,
+  "imageAltText": "Pink Triple Dreamcatcher — Pink Triple Dreamcatcher — Pink, blush pink, beige, brown, white, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-32",
+  "productNumber": 32,
+  "name": "Rainbow Macrame 2 — Rainbow Macrame with Tassels",
+  "category": "dream_catcher",
+  "colours": "Rainbow — red, orange, yellow, green, blue, purple, cream",
+  "colourTags": [
+    "Rainbow",
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "blue",
+    "purple",
+    "cream"
+  ],
+  "size": "Total length: Approx. 70cm / Rainbow width: Approx. 28cm",
+  "materials": "Cotton macrame cord in rainbow + cream, rainbow macrame arch, cotton tassels in rainbow",
+  "details": "Meet Rainbow with Tassels — a bright rainbow macrame with tassels and cloud ends. Features rainbow arch and long rainbow tassels. Perfect for kids room, nursery or cheerful wall. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Rainbow Macrame 2 / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc32Img,
+  "imageAltText": "Rainbow Macrame 2 — Rainbow Macrame with Tassels — Rainbow — red, orange, yellow, green, blue, purple, cream dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-33",
+  "productNumber": 33,
+  "name": "Purple Heart Dreamcatcher — Purple Heart Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Purple, lavender, pink, black, white, gold",
+  "colourTags": [
+    "Purple",
+    "lavender",
+    "pink",
+    "black",
+    "white",
+    "gold"
+  ],
+  "size": "Total length: Approx. 75cm / Circle: Approx. 20cm",
+  "materials": "Cotton macrame cord in purple + pink, metal rings, heart + butterfly charms, acrylic / resin imitation beads, wooden + acrylic beads, faux feathers in purple, pink, black + white",
+  "details": "Meet Purple Heart — a sparkly purple heart dreamcatcher. Features heart charms, web, beaded strands and purple, pink and black feathers. Perfect for bedroom or gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Purple Heart Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc33Img,
+  "imageAltText": "Purple Heart Dreamcatcher — Purple Heart Dreamcatcher — Purple, lavender, pink, black, white, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+},
+{
+  "id": "DC-34",
+  "productNumber": 34,
+  "name": "Red / White / Black Dreamcatcher — Red Sunset Dreamcatcher",
+  "category": "dream_catcher",
+  "colours": "Red, burgundy, white, black, gold",
+  "colourTags": [
+    "Red",
+    "burgundy",
+    "white",
+    "black",
+    "gold"
+  ],
+  "size": "Total length: Approx. 78cm / Circle: Approx. 22cm",
+  "materials": "Cotton macrame cord in red, white + black, metal rings, cotton webbing, wooden + acrylic beads, faux feathers in red, white + black",
+  "details": "Meet Red Sunset — a bold red, white and black dreamcatcher. Features layered webs, beaded strands and red, white and black feathers. Perfect for bedroom or bold boho gift. Hang it where it can move gently in the breeze. Lightweight and handmade-style.",
+  "whatsIncluded": "1 x Red / White / Black Dreamcatcher / 1 x hanging hook / Gift pouch",
+  "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
+  "imageUrl": dc34Img,
+  "imageAltText": "Red / White / Black Dreamcatcher — Red Sunset Dreamcatcher — Red, burgundy, white, black, gold dreamcatcher / macrame wall hanging",
+  "price": "",
+  "featured": true,
+  "inStock": true
+}
+];

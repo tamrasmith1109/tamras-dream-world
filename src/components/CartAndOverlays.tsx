@@ -288,6 +288,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
           (p) =>
             p.name.toLowerCase().includes(q) ||
             p.colours.toLowerCase().includes(q) ||
+            (p.colourTags || []).some((t) => t.toLowerCase().includes(q)) ||
+            (p.imageAltText || '').toLowerCase().includes(q) ||
             p.materials.toLowerCase().includes(q) ||
             p.details.toLowerCase().includes(q) ||
             (p.whatsIncluded || '').toLowerCase().includes(q) ||
@@ -347,7 +349,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   >
                     <img
                       src={item.imageUrl}
-                      alt={item.name}
+                      alt={item.imageAltText || item.name}
                       className="w-16 h-16 rounded-xl object-cover shrink-0"
                     />
                     <div className="flex-1 min-w-0">
@@ -427,7 +429,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 >
                   <img
                     src={item.imageUrl}
-                    alt={item.name}
+                    alt={item.imageAltText || item.name}
                     className="w-20 h-20 rounded-xl object-cover shrink-0"
                   />
                   <div className="flex-1 min-w-0 space-y-1">

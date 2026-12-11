@@ -2,15 +2,18 @@ export type ProductCategory = 'sun_catcher' | 'dream_catcher' | 'custom';
 
 export interface Product {
   id: string;
+  productNumber?: number;
   name: string;
   category: ProductCategory;
   colours: string;
+  colourTags?: string[];
   size: string;
   materials: string;
   details: string;
   whatsIncluded?: string;
   care?: string;
   imageUrl: string;
+  imageAltText?: string;
   price: string; // Empty string => "Price Coming Soon"
   featured: boolean;
   inStock: boolean;

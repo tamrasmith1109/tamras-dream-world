@@ -118,7 +118,7 @@ function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
   return merged;
 }
 
-const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v3_suncatchers_14_22';
+const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v4_dreamcatchers_1_34';
 
 function mergeCatalogRelease(existing: Product[] | null): Product[] {
   if (!existing || existing.length === 0) {
@@ -139,8 +139,19 @@ function mergeCatalogRelease(existing: Product[] | null): Product[] {
   if (alreadyMerged) return existing;
 
   const existingIds = new Set(existing.map((p) => p.id));
+  const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
+  const enrichedExisting = existing.map((p) => {
+    const def = defaultMap.get(p.id);
+    if (!def) return p;
+    return {
+      ...p,
+      colourTags: p.colourTags?.length ? p.colourTags : def.colourTags,
+      imageAltText: p.imageAltText || def.imageAltText,
+      productNumber: p.productNumber ?? def.productNumber,
+    };
+  });
   const newOnes = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
-  const merged = newOnes.length > 0 ? [...newOnes, ...existing] : existing;
+  const merged = newOnes.length > 0 ? [...newOnes, ...enrichedExisting] : enrichedExisting;
   try {
     localStorage.setItem(CATALOG_RELEASE_KEY, '1');
   } catch {

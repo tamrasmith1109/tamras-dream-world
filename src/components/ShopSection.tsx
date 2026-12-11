@@ -34,6 +34,54 @@ const FILTER_TABS: Array<{ id: 'all' | ProductCategory; label: string }> = [
   { id: 'custom', label: 'Custom' },
 ];
 
+const COLOUR_FILTERS: Array<{ id: string; label: string; dot: string }> = [
+  { id: 'all', label: 'All Colours', dot: 'linear-gradient(135deg,#FF2E9A,#00D4FF,#00FF9D)' },
+  { id: 'pink', label: 'Pink', dot: '#FF6FB5' },
+  { id: 'purple', label: 'Purple', dot: '#A855F7' },
+  { id: 'blue', label: 'Blue', dot: '#00D4FF' },
+  { id: 'green', label: 'Green', dot: '#00FF9D' },
+  { id: 'white', label: 'White', dot: '#F8FAFC' },
+  { id: 'yellow', label: 'Yellow', dot: '#FFD166' },
+  { id: 'red', label: 'Red', dot: '#EF4444' },
+  { id: 'brown', label: 'Brown', dot: '#A16207' },
+  { id: 'black', label: 'Black', dot: '#1F2937' },
+  { id: 'gold', label: 'Gold', dot: '#F59E0B' },
+  { id: 'rainbow', label: 'Rainbow', dot: 'linear-gradient(90deg,#EF4444,#F59E0B,#10B981,#3B82F6,#A855F7)' },
+];
+
+function matchesColourFilter(product: Product, colourId: string): boolean {
+  if (colourId === 'all') return true;
+  const tags = (product.colourTags && product.colourTags.length > 0
+    ? product.colourTags
+    : product.colours.split(/[,/—]+/)
+  ).map((t) => t.trim().toLowerCase());
+
+  return tags.some((tag) => {
+    if (colourId === 'rainbow') {
+      return tag.includes('rainbow') || tag.includes('multi');
+    }
+    if (colourId === 'purple') {
+      return tag.includes('purple') || tag.includes('lavender') || tag.includes('violet');
+    }
+    if (colourId === 'green') {
+      return tag.includes('green') || tag.includes('mint') || tag.includes('sage') || tag.includes('emerald');
+    }
+    if (colourId === 'blue') {
+      return tag.includes('blue') || tag.includes('aqua') || tag.includes('teal') || tag.includes('turquoise') || tag.includes('cyan');
+    }
+    if (colourId === 'white') {
+      return tag.includes('white') || tag.includes('cream') || tag.includes('ivory');
+    }
+    if (colourId === 'brown') {
+      return tag.includes('brown') || tag.includes('tan') || tag.includes('beige') || tag.includes('rust');
+    }
+    if (colourId === 'red') {
+      return tag.includes('red') || tag.includes('burgundy') || tag.includes('crimson');
+    }
+    return tag.includes(colourId);
+  });
+}
+
 export const ShopSection: React.FC<ShopSectionProps> = ({
   products,
   settings,
@@ -45,11 +93,16 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 }) => {
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [modalQty, setModalQty] = useState(1);
+  const [selectedColour, setSelectedColour] = useState<string>('all');
 
-  const filteredProducts =
+  const categoryFiltered =
     selectedCategory === 'all'
       ? products
       : products.filter((p) => p.category === selectedCategory);
+
+  const filteredProducts = categoryFiltered.filter((p) =>
+    matchesColourFilter(p, selectedColour),
+  );
 
   const openDetail = (product: Product) => {
     setActiveProduct(product);
@@ -78,7 +131,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
         </div>
 
         {/* Filter Chips: All / Sun Catchers / Dream Catchers / Custom */}
-        <div className="flex flex-wrap items-center justify-center gap-3 mb-12">
+        <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
           {FILTER_TABS.map((tab) => {
             const active = selectedCategory === tab.id;
             return (
@@ -98,6 +151,39 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
           })}
         </div>
 
+        {/* Colour Filter Chips (powered by product colourTags) */}
+        {selectedCategory !== 'custom' && (
+          <div className="mb-10 space-y-2.5 text-center">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {COLOUR_FILTERS.map((cf) => {
+                const active = selectedColour === cf.id;
+                return (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    onClick={() => setSelectedColour(cf.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-gradient-to-r from-[#FF2E9A]/35 via-[#7B2FFF]/40 to-[#00D4FF]/35 border-[#00FF9D] text-white shadow-[0_0_14px_rgba(0,255,157,0.45)]'
+                        : 'bg-[#0B041D]/80 border-white/15 text-[#E9D5FF]/90 hover:border-[#FF6FB5]/70 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-2.5 h-2.5 rounded-full border border-white/50 shrink-0"
+                      style={{ background: cf.dot }}
+                    />
+                    {cf.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-[#7CF2C0]/90 font-display font-semibold tracking-wider uppercase">
+              Showing {filteredProducts.length} of {products.length} handmade creations
+            </p>
+          </div>
+        )}
+
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
           <div className="cosmic-panel p-10 text-center max-w-xl mx-auto space-y-5">
@@ -105,12 +191,12 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             <h3 className="font-display font-extrabold uppercase text-2xl heading-cosmic">
               {selectedCategory === 'custom'
                 ? 'Want A Custom Creation?'
-                : 'No Pieces In This Category Yet'}
+                : 'No Matching Pieces Found'}
             </h3>
             <p className="text-[#E9D5FF] text-sm sm:text-base">
               {selectedCategory === 'custom'
                 ? 'Design your own custom sun catcher or dream catcher in any colours, size, and vibe you want—Tam will make it just for you!'
-                : 'New handmade pieces are added directly from Tam’s studio. Check All pieces or request a custom design below.'}
+                : 'Try clearing your colour filter or view all handmade pieces below.'}
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               {selectedCategory === 'custom' ? (
@@ -121,7 +207,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => onSelectCategory('all')}
+                  onClick={() => {
+                    onSelectCategory('all');
+                    setSelectedColour('all');
+                  }}
                   className="btn-neon-blue text-sm"
                 >
                   Show All Creations
@@ -150,7 +239,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     >
                       <img
                         src={product.imageUrl}
-                        alt={product.name}
+                        alt={product.imageAltText || product.name}
                         loading="lazy"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
@@ -265,7 +354,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               <div className="md:col-span-6 relative bg-[#080316] min-h-[300px] sm:min-h-[420px] flex items-center justify-center">
                 <img
                   src={activeProduct.imageUrl}
-                  alt={activeProduct.name}
+                  alt={activeProduct.imageAltText || activeProduct.name}
                   className="w-full h-full max-h-[600px] object-contain"
                 />
                 <span className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[#070312]/85 border border-[#00FF9D]/70 text-[#00FF9D] text-xs font-display font-extrabold uppercase tracking-wider">
