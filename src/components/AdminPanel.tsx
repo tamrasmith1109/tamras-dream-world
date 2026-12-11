@@ -77,6 +77,7 @@ interface ProductFormState {
   materials: string;
   details: string;
   whatsIncluded: string;
+  care: string;
   imageUrl: string;
   price: string;
   featured: boolean;
@@ -91,6 +92,7 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   materials: '',
   details: '',
   whatsIncluded: '',
+  care: '',
   imageUrl: '',
   price: '',
   featured: true,
@@ -300,6 +302,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       ),
       details: (productForm.details.trim() || 'Handmade by Tam.').slice(0, 1500),
       whatsIncluded: productForm.whatsIncluded.trim().slice(0, 1000),
+      care: productForm.care.trim().slice(0, 500),
       imageUrl: productForm.imageUrl.trim(),
       price: productForm.price.trim().slice(0, 40),
       featured: productForm.featured,
@@ -1027,6 +1030,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         />
                       </div>
 
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="product-care"
+                          className="block font-display font-bold uppercase text-xs tracking-wider text-[#7CF2C0]"
+                        >
+                          Care Instructions
+                        </label>
+                        <input
+                          id="product-care"
+                          type="text"
+                          value={productForm.care}
+                          onChange={(e) =>
+                            setProductForm((p) => ({
+                              ...p,
+                              care: e.target.value,
+                            }))
+                          }
+                          placeholder="e.g. Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind."
+                          className="cosmic-input"
+                        />
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                         <div className="sm:col-span-5">
                           <label className="btn-neon-outline w-full text-xs cursor-pointer">
@@ -1111,6 +1136,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 materials: prod.materials,
                                 details: prod.details,
                                 whatsIncluded: prod.whatsIncluded || '',
+                                care: prod.care || '',
                                 imageUrl: prod.imageUrl,
                                 price: prod.price || '',
                                 featured: prod.featured,

@@ -433,8 +433,7 @@ async function collectRepoFiles(
     '.data',
     '.env',
     '.env.local',
-    'tamra_x5f_dream_x5f_world_x5f_theme__1__c34edc8c.html',
-    'Screenshot_20261211_230626_Chrome_6113e2bf.jpg',
+    'aistudio',
   ]);
   for (const entry of entries) {
     if (skipNames.has(entry.name)) continue;
@@ -1308,31 +1307,38 @@ async function createApp() {
     const files = await collectRepoFiles(__dirname, __dirname);
     const treeItems: Array<{path: string; mode: '100644'; type: 'blob'; sha: string}> = [];
 
-    // Upload blobs in controlled batches of 6
-    for (let i = 0; i < files.length; i += 6) {
-      const batch = files.slice(i, i + 6);
-      const uploaded = await Promise.all(
-        batch.map(async (f) => {
-          const buf = await fs.readFile(f.absPath);
-          const blobRes = await ghRequest<{sha: string}>(`${repoPath}/git/blobs`, {
-            method: 'POST',
-            body: {
-              content: buf.toString('base64'),
-              encoding: 'base64',
-            },
-          });
-          if (!blobRes.ok || !blobRes.data?.sha) {
-            throw new Error(`Failed uploading ${f.relPath}: ${blobRes.error}`);
-          }
-          return {
-            path: f.relPath,
-            mode: '100644' as const,
-            type: 'blob' as const,
-            sha: blobRes.data.sha,
-          };
-        }),
-      );
-      treeItems.push(...uploaded);
+    // Upload blobs in controlled batches of 3
+    try {
+      for (let i = 0; i < files.length; i += 3) {
+        const batch = files.slice(i, i + 3);
+        const uploaded = await Promise.all(
+          batch.map(async (f) => {
+            const buf = await fs.readFile(f.absPath);
+            const blobRes = await ghRequest<{sha: string}>(`${repoPath}/git/blobs`, {
+              method: 'POST',
+              body: {
+                content: buf.toString('base64'),
+                encoding: 'base64',
+              },
+            });
+            if (!blobRes.ok || !blobRes.data?.sha) {
+              throw new Error(`Failed uploading ${f.relPath}: ${blobRes.error}`);
+            }
+            return {
+              path: f.relPath,
+              mode: '100644' as const,
+              type: 'blob' as const,
+              sha: blobRes.data.sha,
+            };
+          }),
+        );
+        treeItems.push(...uploaded);
+      }
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'GitHub blob upload failed.',
+      });
+      return;
     }
 
     const treeRes = await ghRequest<{sha: string}>(`${repoPath}/git/trees`, {
@@ -1641,14 +1647,9 @@ async function createApp() {
         env: process.env,
       });
 
-      // Remove non-storefront uploaded attachments from dist/ if Vite copied them from public/
-      for (const unusedAsset of [
-        'tamra_x5f_dream_x5f_world_x5f_theme__1__c34edc8c.html',
-        'Screenshot_20261211_230626_Chrome_6113e2bf.jpg',
-      ]) {
-        const staleCopy = path.join(__dirname, 'dist', 'assets', 'aistudio', unusedAsset);
-        await fs.rm(staleCopy, {force: true}).catch(() => undefined);
-      }
+      // Remove raw user attachment folder from dist/ (keeps Cloudflare Pages well under 25MB/file cap)
+      const aistudioCopy = path.join(__dirname, 'dist', 'assets', 'aistudio');
+      await fs.rm(aistudioCopy, {recursive: true, force: true}).catch(() => undefined);
 
       // 2. Deploy dist/ to Cloudflare Pages using Wrangler with server-side credentials
       const {stdout, stderr} = await execFileAsync(

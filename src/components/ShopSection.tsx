@@ -12,6 +12,7 @@ import {
   Eye,
   Wand2,
   Gift,
+  ShieldCheck,
 } from 'lucide-react';
 import type { Product, ProductCategory, StoreSettings } from '../types';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
@@ -139,8 +140,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   key={product.id}
                   className="cosmic-card flex flex-col overflow-hidden group"
                 >
-                  {/* 4:3 Image Frame */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
+                  {/* Portrait-friendly Image Frame so hanging suncatchers show cleanly */}
+                  <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
                     <button
                       type="button"
                       onClick={() => openDetail(product)}
@@ -276,11 +277,11 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
           >
             <div className="grid grid-cols-1 md:grid-cols-12">
               {/* Left Big Image */}
-              <div className="md:col-span-6 relative bg-[#080316] min-h-[280px] sm:min-h-[380px]">
+              <div className="md:col-span-6 relative bg-[#080316] min-h-[300px] sm:min-h-[420px] flex items-center justify-center">
                 <img
                   src={activeProduct.imageUrl}
                   alt={activeProduct.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full max-h-[600px] object-contain"
                 />
                 <span className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[#070312]/85 border border-[#00FF9D]/70 text-[#00FF9D] text-xs font-display font-extrabold uppercase tracking-wider">
                   {categoryLabel(activeProduct.category)}
@@ -365,6 +366,19 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           </span>
                           <span className="text-white whitespace-pre-line">
                             {activeProduct.whatsIncluded}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                    {activeProduct.care?.trim() && (
+                      <div className="flex items-start gap-2.5">
+                        <ShieldCheck className="w-4 h-4 text-[#7CF2C0] shrink-0 mt-1" />
+                        <div>
+                          <span className="text-[#7CF2C0] font-bold uppercase text-xs tracking-wider block">
+                            Care
+                          </span>
+                          <span className="text-white whitespace-pre-line">
+                            {activeProduct.care}
                           </span>
                         </div>
                       </div>

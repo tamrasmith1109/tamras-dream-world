@@ -9,6 +9,7 @@ export interface Product {
   materials: string;
   details: string;
   whatsIncluded?: string;
+  care?: string;
   imageUrl: string;
   price: string; // Empty string => "Price Coming Soon"
   featured: boolean;

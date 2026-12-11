@@ -118,6 +118,37 @@ function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
   return merged;
 }
 
+const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v3_suncatchers_14_22';
+
+function mergeCatalogRelease(existing: Product[] | null): Product[] {
+  if (!existing || existing.length === 0) {
+    try {
+      localStorage.setItem(CATALOG_RELEASE_KEY, '1');
+    } catch {
+      // ignore
+    }
+    return DEFAULT_PRODUCTS;
+  }
+
+  let alreadyMerged = false;
+  try {
+    alreadyMerged = localStorage.getItem(CATALOG_RELEASE_KEY) === '1';
+  } catch {
+    alreadyMerged = false;
+  }
+  if (alreadyMerged) return existing;
+
+  const existingIds = new Set(existing.map((p) => p.id));
+  const newOnes = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
+  const merged = newOnes.length > 0 ? [...newOnes, ...existing] : existing;
+  try {
+    localStorage.setItem(CATALOG_RELEASE_KEY, '1');
+  } catch {
+    // ignore
+  }
+  return merged;
+}
+
 export async function loadPublicStore(): Promise<{
   products: Product[];
   settings: StoreSettings;
@@ -135,15 +166,17 @@ export async function loadPublicStore(): Promise<{
         ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
         : null;
 
-    const products = serverProducts || localProducts || DEFAULT_PRODUCTS;
+    const products = mergeCatalogRelease(serverProducts || localProducts);
     const settings = serverSettings || normalizeSettings(localSettings);
     writeLocal(LS_KEYS.products, products);
     writeLocal(LS_KEYS.settings, settings);
     return { products, settings };
   }
 
+  const products = mergeCatalogRelease(localProducts);
+  writeLocal(LS_KEYS.products, products);
   return {
-    products: localProducts || DEFAULT_PRODUCTS,
+    products,
     settings: normalizeSettings(localSettings),
   };
 }
@@ -160,9 +193,11 @@ export async function loadAdminStore(token: string): Promise<{
   });
 
   if (res.ok && res.data) {
-    const products = Array.isArray(res.data.products)
-      ? (res.data.products as Product[])
-      : readLocal<Product[]>(LS_KEYS.products, DEFAULT_PRODUCTS);
+    const products = mergeCatalogRelease(
+      Array.isArray(res.data.products)
+        ? (res.data.products as Product[])
+        : readLocal<Product[] | null>(LS_KEYS.products, null),
+    );
     const settings =
       res.data.settings && typeof res.data.settings === 'object'
         ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
@@ -185,8 +220,12 @@ export async function loadAdminStore(token: string): Promise<{
     return { products, settings, orders, messages, subscribers };
   }
 
+  const products = mergeCatalogRelease(
+    readLocal<Product[] | null>(LS_KEYS.products, null),
+  );
+  writeLocal(LS_KEYS.products, products);
   return {
-    products: readLocal<Product[]>(LS_KEYS.products, DEFAULT_PRODUCTS),
+    products,
     settings: normalizeSettings(
       readLocal<Partial<StoreSettings> | null>(LS_KEYS.settings, null),
     ),
