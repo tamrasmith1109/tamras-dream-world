@@ -76,6 +76,7 @@ interface ProductFormState {
   size: string;
   materials: string;
   details: string;
+  whatsIncluded: string;
   imageUrl: string;
   price: string;
   featured: boolean;
@@ -89,6 +90,7 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   size: 'Medium',
   materials: '',
   details: '',
+  whatsIncluded: '',
   imageUrl: '',
   price: '',
   featured: true,
@@ -296,7 +298,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         0,
         240,
       ),
-      details: (productForm.details.trim() || 'Handmade by Tamra.').slice(0, 1500),
+      details: (productForm.details.trim() || 'Handmade by Tam.').slice(0, 1500),
+      whatsIncluded: productForm.whatsIncluded.trim().slice(0, 1000),
       imageUrl: productForm.imageUrl.trim(),
       price: productForm.price.trim().slice(0, 40),
       featured: productForm.featured,
@@ -1002,6 +1005,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         className="cosmic-input"
                       />
 
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="product-whats-included"
+                          className="block font-display font-bold uppercase text-xs tracking-wider text-[#FFD166]"
+                        >
+                          What&apos;s Included
+                        </label>
+                        <textarea
+                          id="product-whats-included"
+                          rows={2}
+                          value={productForm.whatsIncluded}
+                          onChange={(e) =>
+                            setProductForm((p) => ({
+                              ...p,
+                              whatsIncluded: e.target.value,
+                            }))
+                          }
+                          placeholder="What's included (e.g. 1 handmade piece, hanging chain/hook, cosmic gift pouch, care card...)"
+                          className="cosmic-input"
+                        />
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                         <div className="sm:col-span-5">
                           <label className="btn-neon-outline w-full text-xs cursor-pointer">
@@ -1085,6 +1110,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 size: prod.size,
                                 materials: prod.materials,
                                 details: prod.details,
+                                whatsIncluded: prod.whatsIncluded || '',
                                 imageUrl: prod.imageUrl,
                                 price: prod.price || '',
                                 featured: prod.featured,

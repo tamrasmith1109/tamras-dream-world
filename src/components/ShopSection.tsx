@@ -11,6 +11,7 @@ import {
   Minus,
   Eye,
   Wand2,
+  Gift,
 } from 'lucide-react';
 import type { Product, ProductCategory, StoreSettings } from '../types';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
@@ -205,6 +206,15 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             <strong className="text-white">Size:</strong> {product.size}
                           </span>
                         </div>
+                        {product.whatsIncluded?.trim() && (
+                          <div className="flex items-start gap-2">
+                            <Gift className="w-4 h-4 text-[#FFD166] shrink-0 mt-0.5" />
+                            <span className="line-clamp-2">
+                              <strong className="text-white">What&apos;s Included:</strong>{' '}
+                              {product.whatsIncluded}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       <p className="text-sm text-[#E9D5FF]/85 line-clamp-2 leading-relaxed">
@@ -346,6 +356,19 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         <span className="text-white">{activeProduct.materials}</span>
                       </div>
                     </div>
+                    {activeProduct.whatsIncluded?.trim() && (
+                      <div className="flex items-start gap-2.5">
+                        <Gift className="w-4 h-4 text-[#FFD166] shrink-0 mt-1" />
+                        <div>
+                          <span className="text-[#FFD166] font-bold uppercase text-xs tracking-wider block">
+                            What&apos;s Included
+                          </span>
+                          <span className="text-white whitespace-pre-line">
+                            {activeProduct.whatsIncluded}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 

@@ -290,6 +290,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             p.colours.toLowerCase().includes(q) ||
             p.materials.toLowerCase().includes(q) ||
             p.details.toLowerCase().includes(q) ||
+            (p.whatsIncluded || '').toLowerCase().includes(q) ||
             categoryLabel(p.category).toLowerCase().includes(q),
         )
       : products;
