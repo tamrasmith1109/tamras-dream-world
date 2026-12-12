@@ -8,22 +8,38 @@ import {
   Globe2,
   Gift,
   ShoppingBag,
+  Users,
+  MousePointerClick,
+  Flame,
+  ArrowUpRight,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import type { PageView, ProductCategory } from '../types';
+import type {
+  PageView,
+  ProductCategory,
+  PublicAnalyticsSummary,
+} from '../types';
 
 interface HeroSectionProps {
   logoUrl?: string;
+  analyticsSummary?: PublicAnalyticsSummary;
   onNavigate: (
     page: PageView,
     opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
   ) => void;
+  onSelectTrendingProduct?: (productId: string) => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   logoUrl,
+  analyticsSummary,
   onNavigate,
+  onSelectTrendingProduct,
 }) => {
+  const visitors = analyticsSummary?.totalVisitors ?? 0;
+  const totalClicks = analyticsSummary?.totalProductClicks ?? 0;
+  const topPiece = analyticsSummary?.topProducts?.[0] || null;
+
   return (
     <>
       {/* Hero Section */}
@@ -166,6 +182,66 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 Instant PayPal Checkout
               </span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Live Gallery Pulse Strip (Real Visitors + Product Clicks + Trending Piece) */}
+      <section
+        aria-label="Live store activity"
+        className="relative py-2 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="max-w-6xl mx-auto rounded-2xl bg-[#08031A]/90 border border-white/12 px-4 sm:px-6 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-center">
+          <div className="flex items-center justify-center sm:justify-start gap-3">
+            <Users className="w-4 h-4 text-[#00D4FF] shrink-0" />
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono font-black text-base sm:text-lg text-white tabular-nums">
+                {visitors.toLocaleString()}
+              </span>
+              <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]/80">
+                Site Visitors
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center gap-3 sm:border-x sm:border-white/10 sm:px-4">
+            <MousePointerClick className="w-4 h-4 text-[#FF6FB5] shrink-0" />
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono font-black text-base sm:text-lg text-white tabular-nums">
+                {totalClicks.toLocaleString()}
+              </span>
+              <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]/80">
+                Product Clicks
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center sm:justify-end">
+            {topPiece && topPiece.totalClicks > 0 ? (
+              <button
+                type="button"
+                onClick={() => onSelectTrendingProduct?.(topPiece.productId)}
+                className="inline-flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider text-[#FFD166] hover:text-white transition-colors cursor-pointer min-w-0 max-w-full"
+              >
+                <Flame className="w-4 h-4 text-[#FF2E9A] shrink-0" />
+                <span className="truncate">
+                  Top Piece: {topPiece.productName} ({topPiece.totalClicks})
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('home', { category: 'all', scrollToShop: true })
+                }
+                className="inline-flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider text-[#7CF2C0] hover:text-white transition-colors cursor-pointer"
+              >
+                <Flame className="w-4 h-4 text-[#00FF9D] shrink-0" />
+                <span>Explore Trending Creations</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            )}
           </div>
         </div>
       </section>

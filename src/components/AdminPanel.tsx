@@ -24,9 +24,11 @@ import {
   Search,
   Save,
   Image as ImageIcon,
+  BarChart3,
 } from 'lucide-react';
 import { formatProductPrice, normalizeProductPrice } from '../data/defaults';
 import { compressImageFile } from '../utils/imageCompress';
+import { AnalyticsDashboard } from './AnalyticsDashboard';
 import {
   deleteAdminMessage,
   deleteAdminOrder,
@@ -46,6 +48,7 @@ import type {
   OrderStatus,
   Product,
   ProductCategory,
+  StoreAnalytics,
   StoreSettings,
   SubscriberRecord,
 } from '../types';
@@ -65,10 +68,15 @@ interface AdminPanelProps {
   messages: MessageRecord[];
   onMessagesChange: (next: MessageRecord[]) => void;
   subscribers: SubscriberRecord[];
+  analytics: StoreAnalytics;
+  loadingAnalytics?: boolean;
+  onRefreshAnalytics: () => Promise<void>;
+  onResetAnalytics: () => Promise<void>;
 }
 
 type AdminTab =
   | 'orders'
+  | 'analytics'
   | 'products'
   | 'prices'
   | 'messages'
@@ -125,6 +133,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   messages,
   onMessagesChange,
   subscribers,
+  analytics,
+  loadingAnalytics = false,
+  onRefreshAnalytics,
+  onResetAnalytics,
 }) => {
   const isUnlocked = Boolean(adminToken);
 
@@ -776,9 +788,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <h2 className="font-display font-black uppercase text-lg sm:text-2xl heading-cosmic">
                 Tam&apos;s Admin Panel
               </h2>
-              <p className="text-xs text-[#7CF2C0]">
+              <p className="text-xs text-[#7CF2C0] tabular-nums">
                 {isUnlocked
-                  ? 'Studio Dashboard Unlocked'
+                  ? `Studio Unlocked · ${analytics.totalVisitors.toLocaleString()} Visitors · ${analytics.totalProductClicks.toLocaleString()} Product Clicks`
                   : 'Enter Your 8-Digit Admin Passcode'}
               </p>
             </div>
@@ -944,6 +956,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   label: 'Orders',
                   icon: ShoppingBag,
                   badge: unreadOrders.length,
+                },
+                {
+                  id: 'analytics' as const,
+                  label: 'Traffic & Clicks',
+                  icon: BarChart3,
+                  badge: analytics.totalProductClicks,
                 },
                 {
                   id: 'products' as const,
@@ -1164,6 +1182,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ))
                   )}
                 </div>
+              )}
+
+              {/* TAB: TRAFFIC & PRODUCT CLICK ANALYTICS */}
+              {activeTab === 'analytics' && (
+                <AnalyticsDashboard
+                  analytics={analytics}
+                  products={products}
+                  loading={loadingAnalytics}
+                  onRefresh={onRefreshAnalytics}
+                  onReset={onResetAnalytics}
+                />
               )}
 
               {/* TAB 2: PRODUCTS CRUD */}

@@ -161,3 +161,63 @@ export interface DomainProbeResult {
   hsts: boolean;
   error?: string;
 }
+
+export type AnalyticsProductAction = 'view' | 'cart' | 'paypal';
+
+export interface ProductClickStats {
+  productId: string;
+  productName: string;
+  category: ProductCategory;
+  views: number;
+  cartClicks: number;
+  paypalClicks: number;
+  totalClicks: number;
+  lastClickedAt: string;
+}
+
+export interface DailyTrafficPoint {
+  date: string;
+  visitors: number;
+  pageViews: number;
+  productClicks: number;
+}
+
+export interface AnalyticsActivityItem {
+  id: string;
+  type: 'visit' | 'product_click';
+  label: string;
+  detail: string;
+  action?: AnalyticsProductAction | 'visit';
+  page?: PageView;
+  productId?: string;
+  timestamp: string;
+}
+
+export interface StoreAnalytics {
+  totalVisitors: number;
+  totalSessions: number;
+  totalPageViews: number;
+  totalProductClicks: number;
+  pageViews: Record<PageView, number>;
+  products: Record<string, ProductClickStats>;
+  daily: DailyTrafficPoint[];
+  recentActivity: AnalyticsActivityItem[];
+  updatedAt: string;
+}
+
+export interface PublicAnalyticsSummary {
+  totalVisitors: number;
+  totalPageViews: number;
+  totalProductClicks: number;
+  productClicks: Record<string, number>;
+  topProducts: Array<{
+    productId: string;
+    productName: string;
+    totalClicks: number;
+    views: number;
+    cartClicks: number;
+    paypalClicks: number;
+  }>;
+  updatedAt: string;
+}
+

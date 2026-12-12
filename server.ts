@@ -326,12 +326,119 @@ async function isAuthorizedAdminRequest(req: Request): Promise<boolean> {
   return true;
 }
 
+interface PersistedProductClick {
+  productId: string;
+  productName: string;
+  category: string;
+  views: number;
+  cartClicks: number;
+  paypalClicks: number;
+  totalClicks: number;
+  lastClickedAt: string;
+}
+
+interface PersistedDailyTraffic {
+  date: string;
+  visitors: number;
+  pageViews: number;
+  productClicks: number;
+}
+
+interface PersistedActivityItem {
+  id: string;
+  type: 'visit' | 'product_click';
+  label: string;
+  detail: string;
+  action?: string;
+  page?: string;
+  productId?: string;
+  timestamp: string;
+}
+
+interface PersistedAnalyticsData {
+  totalVisitors: number;
+  totalSessions: number;
+  totalPageViews: number;
+  totalProductClicks: number;
+  pageViews: {
+    home: number;
+    about: number;
+    custom: number;
+    contact: number;
+  };
+  products: Record<string, PersistedProductClick>;
+  daily: PersistedDailyTraffic[];
+  recentActivity: PersistedActivityItem[];
+  updatedAt: string;
+}
+
+function createEmptyAnalytics(): PersistedAnalyticsData {
+  return {
+    totalVisitors: 0,
+    totalSessions: 0,
+    totalPageViews: 0,
+    totalProductClicks: 0,
+    pageViews: {home: 0, about: 0, custom: 0, contact: 0},
+    products: {},
+    daily: [],
+    recentActivity: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeAnalyticsData(raw: unknown): PersistedAnalyticsData {
+  const empty = createEmptyAnalytics();
+  if (!raw || typeof raw !== 'object') return empty;
+  const r = raw as Partial<PersistedAnalyticsData>;
+  const pv = r.pageViews && typeof r.pageViews === 'object' ? r.pageViews : {};
+  const products: Record<string, PersistedProductClick> = {};
+  if (r.products && typeof r.products === 'object') {
+    for (const [k, v] of Object.entries(r.products)) {
+      if (!v || typeof v !== 'object') continue;
+      const item = v as Partial<PersistedProductClick>;
+      products[k] = {
+        productId: String(item.productId || k).slice(0, 80),
+        productName: String(item.productName || 'Handmade Piece').slice(0, 120),
+        category: String(item.category || 'dream_catcher').slice(0, 40),
+        views: Math.max(0, Number(item.views) || 0),
+        cartClicks: Math.max(0, Number(item.cartClicks) || 0),
+        paypalClicks: Math.max(0, Number(item.paypalClicks) || 0),
+        totalClicks: Math.max(0, Number(item.totalClicks) || 0),
+        lastClickedAt:
+          typeof item.lastClickedAt === 'string'
+            ? item.lastClickedAt
+            : empty.updatedAt,
+      };
+    }
+  }
+  return {
+    totalVisitors: Math.max(0, Number(r.totalVisitors) || 0),
+    totalSessions: Math.max(0, Number(r.totalSessions) || 0),
+    totalPageViews: Math.max(0, Number(r.totalPageViews) || 0),
+    totalProductClicks: Math.max(0, Number(r.totalProductClicks) || 0),
+    pageViews: {
+      home: Math.max(0, Number((pv as {home?: unknown}).home) || 0),
+      about: Math.max(0, Number((pv as {about?: unknown}).about) || 0),
+      custom: Math.max(0, Number((pv as {custom?: unknown}).custom) || 0),
+      contact: Math.max(0, Number((pv as {contact?: unknown}).contact) || 0),
+    },
+    products,
+    daily: Array.isArray(r.daily) ? r.daily.slice(-30) : [],
+    recentActivity: Array.isArray(r.recentActivity)
+      ? r.recentActivity.slice(0, 30)
+      : [],
+    updatedAt:
+      typeof r.updatedAt === 'string' ? r.updatedAt : empty.updatedAt,
+  };
+}
+
 interface PersistedStoreData {
   products: unknown[] | null;
   settings: Record<string, unknown> | null;
   orders: Array<Record<string, unknown>>;
   messages: Array<Record<string, unknown>>;
   subscribers: Array<Record<string, unknown>>;
+  analytics: PersistedAnalyticsData;
 }
 
 const DATA_DIR = path.join(__dirname, '.data');
@@ -350,6 +457,7 @@ async function readStoreData(): Promise<PersistedStoreData> {
       orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       messages: Array.isArray(parsed.messages) ? parsed.messages : [],
       subscribers: Array.isArray(parsed.subscribers) ? parsed.subscribers : [],
+      analytics: normalizeAnalyticsData(parsed.analytics),
     };
   } catch {
     return {
@@ -358,6 +466,7 @@ async function readStoreData(): Promise<PersistedStoreData> {
       orders: [],
       messages: [],
       subscribers: [],
+      analytics: createEmptyAnalytics(),
     };
   }
 }
@@ -1289,7 +1398,214 @@ async function createApp() {
     res.status(201).json({ok: true});
   });
 
-  // Admin: Read all private orders, messages, subscribers + products & settings
+  // =========================================================================
+  // VISITOR & PRODUCT CLICK ANALYTICS (Privacy-Safe, Rate-Limited, Real Counts)
+  // =========================================================================
+  const ALLOWED_PAGES = new Set(['home', 'about', 'custom', 'contact']);
+  const ALLOWED_ACTIONS = new Set(['view', 'cart', 'paypal']);
+  const analyticsHits = new Map<string, {count: number; resetAt: number}>();
+
+  function allowAnalyticsTrack(ip: string): boolean {
+    const now = Date.now();
+    const rec = analyticsHits.get(ip);
+    if (!rec || now > rec.resetAt) {
+      analyticsHits.set(ip, {count: 1, resetAt: now + 5 * 60 * 1000});
+      return true;
+    }
+    if (rec.count >= 240) return false;
+    rec.count += 1;
+    return true;
+  }
+
+  function buildPublicAnalyticsSummary(analytics: PersistedAnalyticsData) {
+    const productClicks: Record<string, number> = {};
+    const productList = Object.values(analytics.products);
+    for (const p of productList) {
+      productClicks[p.productId] = p.totalClicks;
+    }
+    const topProducts = [...productList]
+      .sort((a, b) => b.totalClicks - a.totalClicks || b.paypalClicks - a.paypalClicks)
+      .slice(0, 8)
+      .map((p) => ({
+        productId: p.productId,
+        productName: p.productName,
+        totalClicks: p.totalClicks,
+        views: p.views,
+        cartClicks: p.cartClicks,
+        paypalClicks: p.paypalClicks,
+      }));
+    return {
+      totalVisitors: analytics.totalVisitors,
+      totalPageViews: analytics.totalPageViews,
+      totalProductClicks: analytics.totalProductClicks,
+      productClicks,
+      topProducts,
+      updatedAt: analytics.updatedAt,
+    };
+  }
+
+  app.get('/api/analytics/public', async (_req: Request, res: Response) => {
+    const store = await readStoreData();
+    res.json(buildPublicAnalyticsSummary(store.analytics));
+  });
+
+  app.post('/api/analytics/track', async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!allowAnalyticsTrack(ip)) {
+      res.status(429).json({ok: false, error: 'Too many analytics events.'});
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const eventType = String(body.eventType || '').trim();
+    if (!['visit', 'page_view', 'product_click'].includes(eventType)) {
+      res.status(400).json({ok: false, error: 'Invalid analytics eventType.'});
+      return;
+    }
+
+    const pageRaw = String(body.page || 'home').trim().toLowerCase();
+    const page = ALLOWED_PAGES.has(pageRaw)
+      ? (pageRaw as 'home' | 'about' | 'custom' | 'contact')
+      : 'home';
+    const actionRaw = String(body.action || 'view').trim().toLowerCase();
+    const action = ALLOWED_ACTIONS.has(actionRaw)
+      ? (actionRaw as 'view' | 'cart' | 'paypal')
+      : 'view';
+
+    const productId = String(body.productId || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 80);
+    const productName = String(body.productName || 'Handmade Piece')
+      .trim()
+      .slice(0, 120);
+    const category = String(body.category || 'dream_catcher')
+      .trim()
+      .slice(0, 40);
+
+    if (eventType === 'product_click' && !productId) {
+      res.status(400).json({ok: false, error: 'productId is required.'});
+      return;
+    }
+
+    const isNewVisitor = body.isNewVisitor === true;
+    const isNewSession = body.isNewSession === true;
+
+    const updatedAnalytics = await withStoreLock(async () => {
+      const store = await readStoreData();
+      const a = normalizeAnalyticsData(store.analytics);
+      const nowIso = new Date().toISOString();
+      const todayKey = nowIso.slice(0, 10);
+
+      let dayBucket = a.daily.find((d) => d.date === todayKey);
+      if (!dayBucket) {
+        dayBucket = {
+          date: todayKey,
+          visitors: 0,
+          pageViews: 0,
+          productClicks: 0,
+        };
+        a.daily.push(dayBucket);
+        if (a.daily.length > 30) {
+          a.daily = a.daily.slice(-30);
+        }
+      }
+
+      if (eventType === 'visit') {
+        if (isNewVisitor || a.totalVisitors === 0) {
+          a.totalVisitors += 1;
+        }
+        if (isNewSession || isNewVisitor || a.totalSessions === 0) {
+          a.totalSessions += 1;
+          dayBucket.visitors += 1;
+        }
+        a.totalPageViews += 1;
+        a.pageViews[page] += 1;
+        dayBucket.pageViews += 1;
+
+        if (isNewSession || isNewVisitor) {
+          const pageTitles: Record<string, string> = {
+            home: 'Shop Gallery',
+            about: 'About Tamra',
+            custom: 'Custom Builder',
+            contact: 'Email Tam',
+          };
+          a.recentActivity = [
+            {
+              id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              type: 'visit' as const,
+              label: isNewVisitor ? 'New Site Visitor' : 'Returning Visitor',
+              detail: `Landed on ${pageTitles[page] || 'Shop Gallery'}`,
+              action: 'visit',
+              page,
+              timestamp: nowIso,
+            },
+            ...a.recentActivity,
+          ].slice(0, 30);
+        }
+      } else if (eventType === 'page_view') {
+        a.totalPageViews += 1;
+        a.pageViews[page] += 1;
+        dayBucket.pageViews += 1;
+      } else if (eventType === 'product_click') {
+        const existing = a.products[productId] || {
+          productId,
+          productName,
+          category,
+          views: 0,
+          cartClicks: 0,
+          paypalClicks: 0,
+          totalClicks: 0,
+          lastClickedAt: nowIso,
+        };
+        existing.productName = productName || existing.productName;
+        existing.category = category || existing.category;
+        if (action === 'cart') {
+          existing.cartClicks += 1;
+        } else if (action === 'paypal') {
+          existing.paypalClicks += 1;
+        } else {
+          existing.views += 1;
+        }
+        existing.totalClicks += 1;
+        existing.lastClickedAt = nowIso;
+        a.products[productId] = existing;
+        a.totalProductClicks += 1;
+        dayBucket.productClicks += 1;
+
+        const actionLabel =
+          action === 'paypal'
+            ? 'Tapped Pay with PayPal'
+            : action === 'cart'
+              ? 'Added to Cart'
+              : 'Viewed Product';
+        a.recentActivity = [
+          {
+            id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            type: 'product_click' as const,
+            label: actionLabel,
+            detail: existing.productName,
+            action,
+            productId,
+            timestamp: nowIso,
+          },
+          ...a.recentActivity,
+        ].slice(0, 30);
+      }
+
+      a.updatedAt = nowIso;
+      store.analytics = a;
+      await writeStoreData(store);
+      return a;
+    });
+
+    res.json({
+      ok: true,
+      summary: buildPublicAnalyticsSummary(updatedAnalytics),
+    });
+  });
+
+  // Admin: Read all private orders, messages, subscribers + products, settings & analytics
   app.get('/api/store/admin', async (req: Request, res: Response) => {
     if (!(await isAuthorizedAdminRequest(req))) {
       res.status(401).json({error: 'Admin passcode required.'});
@@ -1297,6 +1613,31 @@ async function createApp() {
     }
     const store = await readStoreData();
     res.json(store);
+  });
+
+  // Admin: Read full analytics telemetry
+  app.get('/api/store/admin/analytics', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const store = await readStoreData();
+    res.json({ok: true, analytics: store.analytics});
+  });
+
+  // Admin: Reset analytics counters cleanly
+  app.post('/api/store/admin/analytics/reset', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    const fresh = await withStoreLock(async () => {
+      const store = await readStoreData();
+      store.analytics = createEmptyAnalytics();
+      await writeStoreData(store);
+      return store.analytics;
+    });
+    res.json({ok: true, analytics: fresh});
   });
 
   // Admin: Save products catalogue

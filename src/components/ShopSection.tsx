@@ -19,10 +19,12 @@ import {
   Check,
 } from 'lucide-react';
 import type {
+  AnalyticsProductAction,
   CartItem,
   PageView,
   Product,
   ProductCategory,
+  PublicAnalyticsSummary,
   StoreSettings,
 } from '../types';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
@@ -41,9 +43,13 @@ interface ShopSectionProps {
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product, qty?: number) => void;
   onBuyNowWithPayPal: (product: Product, qty?: number) => void;
+  analyticsSummary?: PublicAnalyticsSummary;
+  onTrackProductClick?: (product: Product, action: AnalyticsProductAction) => void;
+  focusedProductId?: string | null;
+  onClearFocusedProduct?: () => void;
 }
 
-type SortOption = 'featured' | 'name_asc' | 'price_asc' | 'price_desc';
+type SortOption = 'featured' | 'popular' | 'name_asc' | 'price_asc' | 'price_desc';
 
 const INITIAL_PAGE_SIZE = 15;
 const LOAD_MORE_STEP = 15;
@@ -112,6 +118,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   onToggleWishlist,
   onAddToCart,
   onBuyNowWithPayPal,
+  analyticsSummary,
+  onTrackProductClick,
+  focusedProductId,
+  onClearFocusedProduct,
 }) => {
   // Store activeProductId so any live Admin edit immediately updates an open modal
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
@@ -186,7 +196,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
     if (sortBy === 'featured') return base;
     const sorted = [...base];
-    if (sortBy === 'name_asc') {
+    const clickMap = analyticsSummary?.productClicks || {};
+    if (sortBy === 'popular') {
+      sorted.sort((a, b) => (clickMap[b.id] || 0) - (clickMap[a.id] || 0));
+    } else if (sortBy === 'name_asc') {
       sorted.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sortBy === 'price_asc') {
       sorted.sort((a, b) => {
@@ -202,7 +215,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
       });
     }
     return sorted;
-  }, [products, selectedCategory, selectedColour, quickQuery, sortBy]);
+  }, [products, selectedCategory, selectedColour, quickQuery, sortBy, analyticsSummary?.productClicks]);
 
   const visibleProducts = useMemo(
     () => filteredProducts.slice(0, visibleCount),
@@ -216,7 +229,19 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   const openDetail = (product: Product) => {
     setActiveProductId(product.id);
     setModalQty(1);
+    onTrackProductClick?.(product, 'view');
   };
+
+  // Support deep-jumping to a trending piece from the Hero Pulse bar
+  useEffect(() => {
+    if (!focusedProductId) return;
+    const target = products.find((p) => p.id === focusedProductId);
+    if (target) {
+      setActiveProductId(target.id);
+      setModalQty(1);
+    }
+    onClearFocusedProduct?.();
+  }, [focusedProductId, products, onClearFocusedProduct]);
 
   const markImageBroken = (id: string) => {
     setBrokenImages((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
@@ -316,6 +341,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   className="cosmic-input !py-2.5 !pl-10 !pr-4 !rounded-full text-sm appearance-none cursor-pointer"
                 >
                   <option value="featured">Sort: Featured</option>
+                  <option value="popular">Sort: Most Clicked</option>
                   <option value="name_asc">Sort: Name (A–Z)</option>
                   <option value="price_asc">Sort: Price Low–High</option>
                   <option value="price_desc">Sort: Price High–Low</option>
@@ -538,15 +564,25 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           >
                             {priceInfo.label}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => openDetail(product)}
-                            aria-label={`View full details for ${product.name}`}
-                            className="inline-flex items-center gap-1 py-1 px-1.5 text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            Details
-                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {(analyticsSummary?.productClicks?.[product.id] || 0) > 0 && (
+                              <span
+                                title="Total shopper clicks on this piece"
+                                className="text-[11px] font-mono text-[#E9D5FF]/70 tabular-nums"
+                              >
+                                {analyticsSummary?.productClicks?.[product.id]} clicks
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openDetail(product)}
+                              aria-label={`View full details for ${product.name}`}
+                              className="inline-flex items-center gap-1 py-1 px-1.5 text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Details
+                            </button>
+                          </div>
                         </div>
 
                         <div className="space-y-1.5">
@@ -699,8 +735,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
                   {(() => {
                     const pInfo = formatProductPrice(activeProduct.price, settings);
+                    const totalPieceClicks =
+                      analyticsSummary?.productClicks?.[activeProduct.id] || 0;
                     return (
-                      <div className="pt-1">
+                      <div className="pt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                         <span
                           className={
                             pInfo.isComingSoon
@@ -710,6 +748,12 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         >
                           {pInfo.label}
                         </span>
+                        {totalPieceClicks > 0 && (
+                          <span className="text-xs font-mono text-[#7CF2C0]/85 tabular-nums">
+                            {totalPieceClicks.toLocaleString()} shopper{' '}
+                            {totalPieceClicks === 1 ? 'click' : 'clicks'}
+                          </span>
+                        )}
                       </div>
                     );
                   })()}

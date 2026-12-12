@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, CheckCircle2 } from 'lucide-react';
 import {
   DEFAULT_PRODUCTS,
@@ -6,10 +6,17 @@ import {
   getCustomOrderPrice,
 } from './data/defaults';
 import {
+  createEmptyStoreAnalytics,
+  loadAdminAnalytics,
   loadAdminStore,
+  loadPublicAnalytics,
   loadPublicStore,
   readSyncedLocalStore,
+  resetAdminAnalytics,
   subscribeStoreSync,
+  trackPageView,
+  trackProductClick,
+  trackSiteVisit,
 } from './utils/storeApi';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CosmicBackdrop } from './components/CosmicBackdrop';
@@ -19,6 +26,7 @@ import { ShopSection } from './components/ShopSection';
 import { TestimonialsNewsletterFooter } from './components/TestimonialsNewsletterFooter';
 import type {
   ActiveModal,
+  AnalyticsProductAction,
   CartItem,
   CustomSpec,
   MessageRecord,
@@ -26,6 +34,8 @@ import type {
   PageView,
   Product,
   ProductCategory,
+  PublicAnalyticsSummary,
+  StoreAnalytics,
   StoreSettings,
   SubscriberRecord,
 } from './types';
@@ -179,6 +189,21 @@ function StorefrontApp() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
+  const [analytics, setAnalytics] = useState<StoreAnalytics>(() =>
+    createEmptyStoreAnalytics(),
+  );
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+  const [analyticsSummary, setAnalyticsSummary] = useState<PublicAnalyticsSummary>({
+    totalVisitors: 0,
+    totalPageViews: 0,
+    totalProductClicks: 0,
+    productClicks: {},
+    topProducts: [],
+    updatedAt: '',
+  });
+  const [focusedProductId, setFocusedProductId] = useState<string | null>(null);
+  const initialVisitTrackedRef = useRef(false);
+  const lastTrackedPageRef = useRef<PageView | null>(null);
 
   // Apply products update AND immediately sync any matching items in Cart & Wishlist
   const handleProductsChange = useCallback((nextProducts: Product[]) => {
@@ -263,7 +288,7 @@ function StorefrontApp() {
     }
   }, [wishlistIds]);
 
-  // Initial public storefront load
+  // Initial public storefront load + site visit tracking (deduped across StrictMode)
   useEffect(() => {
     let active = true;
     loadPublicStore().then(({ products: loadedProducts, settings: loadedSettings }) => {
@@ -271,10 +296,37 @@ function StorefrontApp() {
       handleProductsChange(loadedProducts);
       setSettings(loadedSettings);
     });
+
+    if (!initialVisitTrackedRef.current) {
+      initialVisitTrackedRef.current = true;
+      lastTrackedPageRef.current = activePage;
+      trackSiteVisit(activePage).then((summary) => {
+        if (active) setAnalyticsSummary(summary);
+      });
+    } else {
+      loadPublicAnalytics().then((summary) => {
+        if (active) setAnalyticsSummary(summary);
+      });
+    }
+
     return () => {
       active = false;
     };
-  }, [handleProductsChange]);
+  }, [handleProductsChange]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Track clean page navigations (About, Custom, Contact, Home)
+  useEffect(() => {
+    if (!initialVisitTrackedRef.current) return;
+    if (lastTrackedPageRef.current === activePage) return;
+    lastTrackedPageRef.current = activePage;
+    let active = true;
+    trackPageView(activePage).then((summary) => {
+      if (active) setAnalyticsSummary(summary);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activePage]);
 
   // Real-time cross-tab & same-tab sync so Admin edits update all storefront views instantly
   useEffect(() => {
@@ -304,25 +356,76 @@ function StorefrontApp() {
       setOrders([]);
       setMessages([]);
       setSubscribers([]);
+      setAnalytics(createEmptyStoreAnalytics());
       return;
     }
     if (activeModal !== 'admin') return;
 
     let active = true;
     const syncAdmin = async () => {
-      const data = await loadAdminStore(adminToken);
+      setLoadingAnalytics(true);
+      const [data, fullAnalytics] = await Promise.all([
+        loadAdminStore(adminToken),
+        loadAdminAnalytics(adminToken),
+      ]);
       if (!active) return;
       handleProductsChange(data.products);
       setSettings(data.settings);
       setOrders(data.orders);
       setMessages(data.messages);
       setSubscribers(data.subscribers);
+      setAnalytics(fullAnalytics);
+      setLoadingAnalytics(false);
     };
     void syncAdmin();
     return () => {
       active = false;
     };
   }, [adminToken, activeModal, handleProductsChange]);
+
+  const handleRefreshAnalytics = useCallback(async () => {
+    if (!adminToken) return;
+    setLoadingAnalytics(true);
+    const full = await loadAdminAnalytics(adminToken);
+    setAnalytics(full);
+    const pub = await loadPublicAnalytics();
+    setAnalyticsSummary(pub);
+    setLoadingAnalytics(false);
+  }, [adminToken]);
+
+  const handleResetAnalytics = useCallback(async () => {
+    if (!adminToken) return;
+    const fresh = await resetAdminAnalytics(adminToken);
+    setAnalytics(fresh);
+    setAnalyticsSummary({
+      totalVisitors: 0,
+      totalPageViews: 0,
+      totalProductClicks: 0,
+      productClicks: {},
+      topProducts: [],
+      updatedAt: fresh.updatedAt,
+    });
+  }, [adminToken]);
+
+  const handleTrackProductClick = useCallback(
+    (product: Product, action: AnalyticsProductAction) => {
+      trackProductClick(
+        { id: product.id, name: product.name, category: product.category },
+        action,
+      ).then((summary) => {
+        setAnalyticsSummary(summary);
+      });
+    },
+    [],
+  );
+
+  const handleJumpToTrendingProduct = useCallback(
+    (productId: string) => {
+      handleNavigate('home', { category: 'all', scrollToShop: true });
+      setFocusedProductId(productId);
+    },
+    [handleNavigate],
+  );
 
   const notifyUser = useCallback((msg: string) => {
     setToast(msg);
@@ -342,49 +445,54 @@ function StorefrontApp() {
     [notifyUser],
   );
 
+  const addCartLine = useCallback((product: Product, qty = 1) => {
+    setCart((prev) => {
+      const existingIndex = prev.findIndex(
+        (item) => !item.isCustom && item.productId === product.id,
+      );
+      if (existingIndex >= 0) {
+        const next = [...prev];
+        next[existingIndex] = {
+          ...next[existingIndex],
+          name: product.name,
+          category: product.category,
+          imageUrl: product.imageUrl,
+          colours: product.colours,
+          size: product.size,
+          price: product.price,
+          quantity: Math.min(20, next[existingIndex].quantity + qty),
+        };
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          cartItemId: `item_${product.id}`,
+          productId: product.id,
+          name: product.name,
+          category: product.category,
+          imageUrl: product.imageUrl,
+          colours: product.colours,
+          size: product.size,
+          price: product.price,
+          quantity: qty,
+          isCustom: false,
+        },
+      ];
+    });
+  }, []);
+
   const handleAddToCart = useCallback(
     (product: Product, qty = 1) => {
       if (product.inStock === false) {
         notifyUser(`"${product.name}" is currently sold out.`);
         return;
       }
-      setCart((prev) => {
-        const existingIndex = prev.findIndex(
-          (item) => !item.isCustom && item.productId === product.id,
-        );
-        if (existingIndex >= 0) {
-          const next = [...prev];
-          next[existingIndex] = {
-            ...next[existingIndex],
-            name: product.name,
-            category: product.category,
-            imageUrl: product.imageUrl,
-            colours: product.colours,
-            size: product.size,
-            price: product.price,
-            quantity: Math.min(20, next[existingIndex].quantity + qty),
-          };
-          return next;
-        }
-        return [
-          ...prev,
-          {
-            cartItemId: `item_${product.id}`,
-            productId: product.id,
-            name: product.name,
-            category: product.category,
-            imageUrl: product.imageUrl,
-            colours: product.colours,
-            size: product.size,
-            price: product.price,
-            quantity: qty,
-            isCustom: false,
-          },
-        ];
-      });
+      addCartLine(product, qty);
+      handleTrackProductClick(product, 'cart');
       notifyUser(`Added "${product.name}" to your Dream Cart!`);
     },
-    [notifyUser],
+    [addCartLine, handleTrackProductClick, notifyUser],
   );
 
   const handleBuyNowWithPayPal = useCallback(
@@ -393,10 +501,12 @@ function StorefrontApp() {
         notifyUser(`"${product.name}" is currently sold out.`);
         return;
       }
-      handleAddToCart(product, qty);
+      addCartLine(product, qty);
+      handleTrackProductClick(product, 'paypal');
+      notifyUser(`Added "${product.name}" — ready for PayPal checkout!`);
       setActiveModal('checkout');
     },
-    [handleAddToCart, notifyUser],
+    [addCartLine, handleTrackProductClick, notifyUser],
   );
 
   const handleAddCustomToCart = useCallback(
@@ -468,7 +578,9 @@ function StorefrontApp() {
           <>
             <HeroSection
               logoUrl={settings.logoUrl}
+              analyticsSummary={analyticsSummary}
               onNavigate={handleNavigate}
+              onSelectTrendingProduct={handleJumpToTrendingProduct}
             />
             <ShopSection
               products={products}
@@ -481,6 +593,10 @@ function StorefrontApp() {
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onBuyNowWithPayPal={handleBuyNowWithPayPal}
+              analyticsSummary={analyticsSummary}
+              onTrackProductClick={handleTrackProductClick}
+              focusedProductId={focusedProductId}
+              onClearFocusedProduct={() => setFocusedProductId(null)}
             />
           </>
         )}
@@ -532,6 +648,7 @@ function StorefrontApp() {
             onUpdateCartQty={handleUpdateCartQty}
             onRemoveCartItem={handleRemoveCartItem}
             onClearCart={() => setCart([])}
+            onBuyNowWithPayPal={handleBuyNowWithPayPal}
           />
         </Suspense>
       )}
@@ -554,6 +671,10 @@ function StorefrontApp() {
             messages={messages}
             onMessagesChange={setMessages}
             subscribers={subscribers}
+            analytics={analytics}
+            loadingAnalytics={loadingAnalytics}
+            onRefreshAnalytics={handleRefreshAnalytics}
+            onResetAnalytics={handleResetAnalytics}
           />
         </Suspense>
       )}

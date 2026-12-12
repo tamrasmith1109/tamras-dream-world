@@ -34,6 +34,7 @@ import {
 } from './PayPalCheckoutButtons';
 import type {
   ActiveModal,
+  AnalyticsProductAction,
   CartItem,
   OrderItemRecord,
   PageView,
@@ -86,6 +87,7 @@ interface CartAndOverlaysProps {
   onUpdateCartQty: (cartItemId: string, delta: number) => void;
   onRemoveCartItem: (cartItemId: string) => void;
   onClearCart: () => void;
+  onBuyNowWithPayPal?: (product: Product, qty?: number) => void;
 }
 
 export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
@@ -102,6 +104,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   onUpdateCartQty,
   onRemoveCartItem,
   onClearCart,
+  onBuyNowWithPayPal,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -619,8 +622,12 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                         type="button"
                         disabled={item.inStock === false}
                         onClick={() => {
-                          onAddToCart(item, 1);
-                          onSetModal('checkout');
+                          if (onBuyNowWithPayPal) {
+                            onBuyNowWithPayPal(item, 1);
+                          } else {
+                            onAddToCart(item, 1);
+                            onSetModal('checkout');
+                          }
                         }}
                         className={
                           item.inStock === false

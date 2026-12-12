@@ -4,11 +4,16 @@ import {
   normalizeProductPrice,
 } from '../data/defaults';
 import type {
+  AnalyticsProductAction,
   MessageRecord,
   OrderRecord,
   OrderStatus,
+  PageView,
   PayPalConfigResponse,
   Product,
+  ProductCategory,
+  PublicAnalyticsSummary,
+  StoreAnalytics,
   StoreSettings,
   SubscriberRecord,
 } from '../types';
@@ -19,7 +24,10 @@ const LS_KEYS = {
   orders: 'tdw_orders_v2',
   messages: 'tdw_messages_v2',
   subscribers: 'tdw_subscribers_v2',
+  analytics: 'tdw_analytics_v1',
+  visitorId: 'tdw_visitor_id_v1',
 };
+const SESSION_TRACKED_KEY = 'tdw_session_tracked_v1';
 
 const PASSCODE_SALT = 'tdw_cosmic_salt_v1_2026';
 const FALLBACK_PASSCODE_DIGEST =
@@ -937,4 +945,336 @@ export async function capturePayPalOrder(payload: {
       'PayPal payment could not be captured.',
   };
 }
+
+// =========================================================================
+// VISITOR & PRODUCT CLICK ANALYTICS HELPERS
+// =========================================================================
+
+export function createEmptyStoreAnalytics(): StoreAnalytics {
+  return {
+    totalVisitors: 0,
+    totalSessions: 0,
+    totalPageViews: 0,
+    totalProductClicks: 0,
+    pageViews: { home: 0, about: 0, custom: 0, contact: 0 },
+    products: {},
+    daily: [],
+    recentActivity: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function normalizeStoreAnalytics(raw: unknown): StoreAnalytics {
+  const empty = createEmptyStoreAnalytics();
+  if (!raw || typeof raw !== 'object') return empty;
+  const r = raw as Partial<StoreAnalytics>;
+  const pv = r.pageViews && typeof r.pageViews === 'object' ? r.pageViews : empty.pageViews;
+  return {
+    totalVisitors: Math.max(0, Number(r.totalVisitors) || 0),
+    totalSessions: Math.max(0, Number(r.totalSessions) || 0),
+    totalPageViews: Math.max(0, Number(r.totalPageViews) || 0),
+    totalProductClicks: Math.max(0, Number(r.totalProductClicks) || 0),
+    pageViews: {
+      home: Math.max(0, Number(pv.home) || 0),
+      about: Math.max(0, Number(pv.about) || 0),
+      custom: Math.max(0, Number(pv.custom) || 0),
+      contact: Math.max(0, Number(pv.contact) || 0),
+    },
+    products: r.products && typeof r.products === 'object' ? r.products : {},
+    daily: Array.isArray(r.daily) ? r.daily.slice(-30) : [],
+    recentActivity: Array.isArray(r.recentActivity)
+      ? r.recentActivity.slice(0, 30)
+      : [],
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : empty.updatedAt,
+  };
+}
+
+export function buildPublicSummary(a: StoreAnalytics): PublicAnalyticsSummary {
+  const list = Object.values(a.products || {});
+  const productClicks: Record<string, number> = {};
+  for (const p of list) {
+    productClicks[p.productId] = p.totalClicks;
+  }
+  const topProducts = [...list]
+    .sort((x, y) => y.totalClicks - x.totalClicks || y.paypalClicks - x.paypalClicks)
+    .slice(0, 8)
+    .map((p) => ({
+      productId: p.productId,
+      productName: p.productName,
+      totalClicks: p.totalClicks,
+      views: p.views,
+      cartClicks: p.cartClicks,
+      paypalClicks: p.paypalClicks,
+    }));
+
+  return {
+    totalVisitors: a.totalVisitors,
+    totalPageViews: a.totalPageViews,
+    totalProductClicks: a.totalProductClicks,
+    productClicks,
+    topProducts,
+    updatedAt: a.updatedAt,
+  };
+}
+
+function recordLocalAnalytics(mutator: (draft: StoreAnalytics) => void): StoreAnalytics {
+  const current = normalizeStoreAnalytics(readLocal<unknown>(LS_KEYS.analytics, null));
+  mutator(current);
+  current.updatedAt = new Date().toISOString();
+  writeLocal(LS_KEYS.analytics, current);
+  return current;
+}
+
+export async function loadPublicAnalytics(): Promise<PublicAnalyticsSummary> {
+  const localSummary = buildPublicSummary(
+    normalizeStoreAnalytics(readLocal<unknown>(LS_KEYS.analytics, null)),
+  );
+  const res = await fetchJsonSafe('/api/analytics/public');
+  if (
+    res.ok &&
+    res.data &&
+    res.data.persisted !== 'client' &&
+    typeof res.data.totalVisitors === 'number'
+  ) {
+    return {
+      totalVisitors: Math.max(0, Number(res.data.totalVisitors) || 0),
+      totalPageViews: Math.max(0, Number(res.data.totalPageViews) || 0),
+      totalProductClicks: Math.max(0, Number(res.data.totalProductClicks) || 0),
+      productClicks:
+        res.data.productClicks && typeof res.data.productClicks === 'object'
+          ? (res.data.productClicks as Record<string, number>)
+          : {},
+      topProducts: Array.isArray(res.data.topProducts)
+        ? (res.data.topProducts as PublicAnalyticsSummary['topProducts'])
+        : [],
+      updatedAt:
+        typeof res.data.updatedAt === 'string'
+          ? res.data.updatedAt
+          : new Date().toISOString(),
+    };
+  }
+  return localSummary;
+}
+
+export async function trackSiteVisit(page: PageView): Promise<PublicAnalyticsSummary> {
+  let isNewVisitor = false;
+  let isNewSession = false;
+  try {
+    if (!localStorage.getItem(LS_KEYS.visitorId)) {
+      localStorage.setItem(
+        LS_KEYS.visitorId,
+        `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      );
+      isNewVisitor = true;
+    }
+    if (!sessionStorage.getItem(SESSION_TRACKED_KEY)) {
+      sessionStorage.setItem(SESSION_TRACKED_KEY, '1');
+      isNewSession = true;
+    }
+  } catch {
+    isNewSession = true;
+  }
+
+  const nowIso = new Date().toISOString();
+  const todayKey = nowIso.slice(0, 10);
+  const local = recordLocalAnalytics((a) => {
+    let day = a.daily.find((d) => d.date === todayKey);
+    if (!day) {
+      day = { date: todayKey, visitors: 0, pageViews: 0, productClicks: 0 };
+      a.daily.push(day);
+      if (a.daily.length > 30) a.daily = a.daily.slice(-30);
+    }
+    if (isNewVisitor || a.totalVisitors === 0) a.totalVisitors += 1;
+    if (isNewSession || isNewVisitor || a.totalSessions === 0) {
+      a.totalSessions += 1;
+      day.visitors += 1;
+      const pageTitles: Record<PageView, string> = {
+        home: 'Shop Gallery',
+        about: 'About Tamra',
+        custom: 'Custom Builder',
+        contact: 'Email Tam',
+      };
+      a.recentActivity = [
+        {
+          id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'visit' as const,
+          label: isNewVisitor ? 'New Site Visitor' : 'Returning Visitor',
+          detail: `Landed on ${pageTitles[page]}`,
+          action: 'visit' as const,
+          page,
+          timestamp: nowIso,
+        },
+        ...a.recentActivity,
+      ].slice(0, 30);
+    }
+    a.totalPageViews += 1;
+    a.pageViews[page] = (a.pageViews[page] || 0) + 1;
+    day.pageViews += 1;
+  });
+
+  const res = await fetchJsonSafe('/api/analytics/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eventType: 'visit',
+      page,
+      isNewVisitor,
+      isNewSession,
+    }),
+  });
+
+  if (
+    res.ok &&
+    res.data &&
+    res.data.persisted !== 'client' &&
+    res.data.summary &&
+    typeof res.data.summary === 'object'
+  ) {
+    return res.data.summary as PublicAnalyticsSummary;
+  }
+  return buildPublicSummary(local);
+}
+
+export async function trackPageView(page: PageView): Promise<PublicAnalyticsSummary> {
+  const nowIso = new Date().toISOString();
+  const todayKey = nowIso.slice(0, 10);
+  const local = recordLocalAnalytics((a) => {
+    let day = a.daily.find((d) => d.date === todayKey);
+    if (!day) {
+      day = { date: todayKey, visitors: 0, pageViews: 0, productClicks: 0 };
+      a.daily.push(day);
+      if (a.daily.length > 30) a.daily = a.daily.slice(-30);
+    }
+    a.totalPageViews += 1;
+    a.pageViews[page] = (a.pageViews[page] || 0) + 1;
+    day.pageViews += 1;
+  });
+
+  const res = await fetchJsonSafe('/api/analytics/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eventType: 'page_view',
+      page,
+    }),
+  });
+
+  if (
+    res.ok &&
+    res.data &&
+    res.data.persisted !== 'client' &&
+    res.data.summary &&
+    typeof res.data.summary === 'object'
+  ) {
+    return res.data.summary as PublicAnalyticsSummary;
+  }
+  return buildPublicSummary(local);
+}
+
+export async function trackProductClick(
+  product: { id: string; name: string; category: ProductCategory },
+  action: AnalyticsProductAction,
+): Promise<PublicAnalyticsSummary> {
+  const nowIso = new Date().toISOString();
+  const todayKey = nowIso.slice(0, 10);
+  const local = recordLocalAnalytics((a) => {
+    let day = a.daily.find((d) => d.date === todayKey);
+    if (!day) {
+      day = { date: todayKey, visitors: 0, pageViews: 0, productClicks: 0 };
+      a.daily.push(day);
+      if (a.daily.length > 30) a.daily = a.daily.slice(-30);
+    }
+    const existing = a.products[product.id] || {
+      productId: product.id,
+      productName: product.name,
+      category: product.category,
+      views: 0,
+      cartClicks: 0,
+      paypalClicks: 0,
+      totalClicks: 0,
+      lastClickedAt: nowIso,
+    };
+    existing.productName = product.name;
+    existing.category = product.category;
+    if (action === 'cart') existing.cartClicks += 1;
+    else if (action === 'paypal') existing.paypalClicks += 1;
+    else existing.views += 1;
+    existing.totalClicks += 1;
+    existing.lastClickedAt = nowIso;
+    a.products[product.id] = existing;
+    a.totalProductClicks += 1;
+    day.productClicks += 1;
+
+    const actionLabel =
+      action === 'paypal'
+        ? 'Tapped Pay with PayPal'
+        : action === 'cart'
+          ? 'Added to Cart'
+          : 'Viewed Product';
+    a.recentActivity = [
+      {
+        id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: 'product_click' as const,
+        label: actionLabel,
+        detail: product.name,
+        action,
+        productId: product.id,
+        timestamp: nowIso,
+      },
+      ...a.recentActivity,
+    ].slice(0, 30);
+  });
+
+  const res = await fetchJsonSafe('/api/analytics/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eventType: 'product_click',
+      productId: product.id,
+      productName: product.name,
+      category: product.category,
+      action,
+    }),
+  });
+
+  if (
+    res.ok &&
+    res.data &&
+    res.data.persisted !== 'client' &&
+    res.data.summary &&
+    typeof res.data.summary === 'object'
+  ) {
+    return res.data.summary as PublicAnalyticsSummary;
+  }
+  return buildPublicSummary(local);
+}
+
+export async function loadAdminAnalytics(token: string): Promise<StoreAnalytics> {
+  const local = normalizeStoreAnalytics(readLocal<unknown>(LS_KEYS.analytics, null));
+  const res = await fetchJsonSafe('/api/store/admin/analytics', {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.ok && res.data && res.data.analytics && typeof res.data.analytics === 'object') {
+    const serverAnalytics = normalizeStoreAnalytics(res.data.analytics);
+    writeLocal(LS_KEYS.analytics, serverAnalytics);
+    return serverAnalytics;
+  }
+  return local;
+}
+
+export async function resetAdminAnalytics(token: string): Promise<StoreAnalytics> {
+  const fresh = createEmptyStoreAnalytics();
+  writeLocal(LS_KEYS.analytics, fresh);
+  const res = await fetchJsonSafe('/api/store/admin/analytics/reset', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.ok && res.data && res.data.analytics && typeof res.data.analytics === 'object') {
+    const serverFresh = normalizeStoreAnalytics(res.data.analytics);
+    writeLocal(LS_KEYS.analytics, serverFresh);
+    return serverFresh;
+  }
+  return fresh;
+}
+
 
