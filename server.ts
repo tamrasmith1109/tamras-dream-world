@@ -484,7 +484,7 @@ function getRootDomain(hostname: string): string {
 
 async function createApp() {
   const app = express();
-  app.use(express.json({limit: '4mb'}));
+  app.use(express.json({limit: '12mb'}));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({status: 'ok'});

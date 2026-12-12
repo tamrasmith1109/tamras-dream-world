@@ -1,39 +1,34 @@
 import React from 'react';
 import { Sparkles, Sun, Moon, Wand2, Heart, Globe2, Gift } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import type { ProductCategory } from '../types';
+import type { PageView, ProductCategory } from '../types';
 
 interface HeroSectionProps {
   logoUrl?: string;
-  onShopCategory: (cat: 'all' | ProductCategory) => void;
+  onNavigate: (
+    page: PageView,
+    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+  ) => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   logoUrl,
-  onShopCategory,
+  onNavigate,
 }) => {
-  const scrollTo = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-  };
-
   return (
     <>
-      {/* 3. Hero Section */}
+      {/* Hero Section */}
       <section
         id="home"
-        className="relative pt-10 pb-14 sm:pt-16 sm:pb-20 overflow-hidden"
+        className="relative pt-8 pb-12 sm:pt-14 sm:pb-18 overflow-hidden"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             {/* Left Copy & 4 Neon CTA Buttons */}
             <div className="lg:col-span-7 text-center lg:text-left space-y-6">
-              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#7B2FFF]/25 border border-[#00D4FF]/60 shadow-[0_0_24px_rgba(0,212,255,0.28)]">
+              <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-display font-extrabold uppercase tracking-[0.22em] text-[#FFD166]">
                 <Sparkles className="w-4 h-4 text-[#00FF9D]" />
-                <span className="text-xs sm:text-sm font-display font-extrabold uppercase tracking-[0.22em] text-[#FFD166]">
-                  Welcome to
-                </span>
-                <Sparkles className="w-4 h-4 text-[#FF2E9A]" />
+                Welcome to
               </div>
 
               <h1 className="font-display font-black uppercase leading-[0.95] tracking-tight text-5xl sm:text-6xl xl:text-7xl heading-cosmic">
@@ -50,14 +45,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 made just for you.
               </p>
 
-              {/* 4 Chunky Neon Pill Buttons */}
+              {/* 4 Chunky Neon CTA Buttons */}
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center lg:justify-start gap-3.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    onShopCategory('sun_catcher');
-                    scrollTo('shop');
-                  }}
+                  onClick={() =>
+                    onNavigate('home', { category: 'sun_catcher', scrollToShop: true })
+                  }
                   className="btn-neon-primary text-sm sm:text-base"
                 >
                   <Sun className="w-5 h-5" />
@@ -66,10 +60,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    onShopCategory('dream_catcher');
-                    scrollTo('shop');
-                  }}
+                  onClick={() =>
+                    onNavigate('home', { category: 'dream_catcher', scrollToShop: true })
+                  }
                   className="btn-neon-blue text-sm sm:text-base"
                 >
                   <Moon className="w-5 h-5" />
@@ -78,7 +71,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => scrollTo('custom-orders')}
+                  onClick={() => onNavigate('custom')}
                   className="btn-neon-green text-sm sm:text-base"
                 >
                   <Wand2 className="w-5 h-5" />
@@ -87,7 +80,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => scrollTo('about')}
+                  onClick={() => onNavigate('about')}
                   className="btn-neon-outline text-sm sm:text-base"
                 >
                   <Heart className="w-5 h-5" />
@@ -104,12 +97,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
       </section>
 
-      {/* 4. Trust Strip (Blue, Pink & Green Neon Accents) */}
-      <section aria-label="Store promises" className="relative py-5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto rounded-[28px] p-[2px] bg-gradient-to-r from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] shadow-[0_0_36px_rgba(255,46,154,0.28),0_0_36px_rgba(0,212,255,0.24)]">
+      {/* Trust Strip */}
+      <section aria-label="Store promises" className="relative py-4 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-6xl mx-auto rounded-[28px] p-[2px] bg-gradient-to-r from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] shadow-[0_0_32px_rgba(255,46,154,0.25)]">
           <div className="rounded-[26px] bg-[#0B0520]/95 px-6 py-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
             <div className="flex items-center justify-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-[#FF2E9A]/20 border border-[#FF2E9A] flex items-center justify-center shadow-[0_0_16px_rgba(255,46,154,0.5)]">
+              <span className="w-10 h-10 rounded-full bg-[#FF2E9A]/20 border border-[#FF2E9A] flex items-center justify-center">
                 <Heart className="w-5 h-5 text-[#FF6FB5]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-sm sm:text-base text-white">
@@ -118,7 +111,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
 
             <div className="flex items-center justify-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] flex items-center justify-center shadow-[0_0_16px_rgba(0,212,255,0.5)]">
+              <span className="w-10 h-10 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] flex items-center justify-center">
                 <Gift className="w-5 h-5 text-[#00D4FF]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-sm sm:text-base text-white">
@@ -127,7 +120,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
 
             <div className="flex items-center justify-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] flex items-center justify-center shadow-[0_0_16px_rgba(0,255,157,0.5)]">
+              <span className="w-10 h-10 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] flex items-center justify-center">
                 <Globe2 className="w-5 h-5 text-[#00FF9D]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-sm sm:text-base text-white">

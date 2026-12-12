@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Heart,
   ShoppingBag,
@@ -13,8 +13,14 @@ import {
   Wand2,
   Gift,
   ShieldCheck,
+  ChevronDown,
 } from 'lucide-react';
-import type { Product, ProductCategory, StoreSettings } from '../types';
+import type {
+  PageView,
+  Product,
+  ProductCategory,
+  StoreSettings,
+} from '../types';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
 
 interface ShopSectionProps {
@@ -22,10 +28,17 @@ interface ShopSectionProps {
   settings: StoreSettings;
   selectedCategory: 'all' | ProductCategory;
   onSelectCategory: (cat: 'all' | ProductCategory) => void;
+  onNavigate: (
+    page: PageView,
+    options?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+  ) => void;
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product, qty?: number) => void;
 }
+
+const INITIAL_PAGE_SIZE = 15;
+const LOAD_MORE_STEP = 15;
 
 const FILTER_TABS: Array<{ id: 'all' | ProductCategory; label: string }> = [
   { id: 'all', label: 'All' },
@@ -87,30 +100,59 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   settings,
   selectedCategory,
   onSelectCategory,
+  onNavigate,
   wishlistIds,
   onToggleWishlist,
   onAddToCart,
 }) => {
-  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
+  // Store activeProductId so any live Admin edit immediately updates an open modal
+  const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [modalQty, setModalQty] = useState(1);
   const [selectedColour, setSelectedColour] = useState<string>('all');
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_PAGE_SIZE);
 
-  const categoryFiltered =
-    selectedCategory === 'all'
-      ? products
-      : products.filter((p) => p.category === selectedCategory);
-
-  const filteredProducts = categoryFiltered.filter((p) =>
-    matchesColourFilter(p, selectedColour),
+  const activeProduct = useMemo(
+    () => (activeProductId ? products.find((p) => p.id === activeProductId) || null : null),
+    [activeProductId, products],
   );
 
+  // Reset pagination when filter changes
+  useEffect(() => {
+    setVisibleCount(INITIAL_PAGE_SIZE);
+  }, [selectedCategory, selectedColour]);
+
+  // Close product detail modal on Escape
+  useEffect(() => {
+    if (!activeProductId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveProductId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeProductId]);
+
+  const filteredProducts = useMemo(() => {
+    const categoryFiltered =
+      selectedCategory === 'all'
+        ? products
+        : products.filter((p) => p.category === selectedCategory);
+    return categoryFiltered.filter((p) => matchesColourFilter(p, selectedColour));
+  }, [products, selectedCategory, selectedColour]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount],
+  );
+
+  const remainingCount = Math.max(0, filteredProducts.length - visibleProducts.length);
+
   const openDetail = (product: Product) => {
-    setActiveProduct(product);
+    setActiveProductId(product.id);
     setModalQty(1);
   };
 
   return (
-    <section id="shop" className="relative py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
+    <section id="shop" className="relative py-14 sm:py-20 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
         {/* Section Heading */}
         <div className="text-center max-w-3xl mx-auto space-y-4 mb-10">
@@ -179,7 +221,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
               })}
             </div>
             <p className="text-xs text-[#7CF2C0]/90 font-display font-semibold tracking-wider uppercase">
-              Showing {filteredProducts.length} of {products.length} handmade creations
+              Showing {visibleProducts.length} of {filteredProducts.length} matching creations ({products.length} total)
             </p>
           </div>
         )}
@@ -200,10 +242,14 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               {selectedCategory === 'custom' ? (
-                <a href="#custom-orders" className="btn-neon-green text-sm">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('custom')}
+                  className="btn-neon-green text-sm"
+                >
                   <Wand2 className="w-4 h-4" />
                   Build Your Custom Piece
-                </a>
+                </button>
               ) : (
                 <button
                   type="button"
@@ -219,120 +265,165 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
-            {filteredProducts.map((product) => {
-              const isLiked = wishlistIds.includes(product.id);
-              const priceInfo = formatProductPrice(product.price, settings);
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+              {visibleProducts.map((product, index) => {
+                const isLiked = wishlistIds.includes(product.id);
+                const priceInfo = formatProductPrice(product.price, settings);
+                const outOfStock = product.inStock === false;
 
-              return (
-                <article
-                  key={product.id}
-                  className="cosmic-card flex flex-col overflow-hidden group rounded-2xl"
-                >
-                  {/* Compact Portrait Image Frame */}
-                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
-                    <button
-                      type="button"
-                      onClick={() => openDetail(product)}
-                      className="block w-full h-full cursor-pointer text-left"
-                      aria-label={`View details for ${product.name}`}
-                    >
-                      <img
-                        src={product.imageUrl}
-                        alt={product.imageAltText || product.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                    </button>
-
-                    {/* Top-left Category Label */}
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-display font-extrabold uppercase tracking-wider bg-[#070312]/85 text-[#00D4FF] border border-[#00D4FF]/60 backdrop-blur-md">
-                      {categoryLabel(product.category)}
-                    </span>
-
-                    {/* Top-right Heart Button */}
-                    <button
-                      type="button"
-                      onClick={() => onToggleWishlist(product.id)}
-                      aria-label={
-                        isLiked
-                          ? `Remove ${product.name} from favourites`
-                          : `Save ${product.name} to favourites`
-                      }
-                      className={`absolute top-2 right-2 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center backdrop-blur-md border transition-all cursor-pointer ${
-                        isLiked
-                          ? 'bg-[#FF2E9A] border-white text-white shadow-[0_0_16px_rgba(255,46,154,0.9)]'
-                          : 'bg-[#070312]/75 border-[#FF6FB5]/60 text-[#FF6FB5] hover:bg-[#FF2E9A]/25'
-                      }`}
-                    >
-                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
-                    </button>
-                  </div>
-
-                  {/* Compact Grid Card Body */}
-                  <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 justify-between gap-2.5">
-                    <div className="space-y-1.5">
+                return (
+                  <article
+                    key={product.id}
+                    className="cosmic-card flex flex-col overflow-hidden group rounded-2xl"
+                  >
+                    {/* Compact Portrait Image Frame */}
+                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/40">
                       <button
                         type="button"
                         onClick={() => openDetail(product)}
-                        className="text-left block w-full cursor-pointer"
+                        className="block w-full h-full cursor-pointer text-left"
+                        aria-label={`View details for ${product.name}`}
                       >
-                        <h3 className="font-display font-extrabold text-xs sm:text-sm text-white group-hover:text-[#00D4FF] transition-colors leading-snug line-clamp-2">
-                          {product.name}
-                        </h3>
+                        <img
+                          src={product.imageUrl}
+                          alt={product.imageAltText || product.name}
+                          loading={index < 5 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
+                            outOfStock ? 'opacity-70 grayscale-[25%]' : ''
+                          }`}
+                        />
                       </button>
 
-                      <div className="space-y-0.5 text-[11px] text-[#E9D5FF]/90">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Palette className="w-3 h-3 text-[#FF6FB5] shrink-0" />
-                          <span className="truncate">{product.colours}</span>
-                        </div>
-                        <div className="hidden sm:flex items-center gap-1.5 min-w-0">
-                          <Ruler className="w-3 h-3 text-[#00D4FF] shrink-0" />
-                          <span className="truncate">{product.size}</span>
-                        </div>
-                      </div>
+                      {/* Top-left Category Label */}
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-display font-extrabold uppercase tracking-wider bg-[#070312]/85 text-[#00D4FF] border border-[#00D4FF]/60">
+                        {categoryLabel(product.category)}
+                      </span>
+
+                      {outOfStock && (
+                        <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-display font-black uppercase tracking-wider bg-[#FF2E9A]/95 text-white border border-white/40 shadow-[0_0_12px_rgba(255,46,154,0.75)]">
+                          Sold Out
+                        </span>
+                      )}
+
+                      {/* Top-right Heart Button */}
+                      <button
+                        type="button"
+                        onClick={() => onToggleWishlist(product.id)}
+                        aria-label={
+                          isLiked
+                            ? `Remove ${product.name} from favourites`
+                            : `Save ${product.name} to favourites`
+                        }
+                        className={`absolute top-2 right-2 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
+                          isLiked
+                            ? 'bg-[#FF2E9A] border-white text-white shadow-[0_0_16px_rgba(255,46,154,0.9)]'
+                            : 'bg-[#070312]/80 border-[#FF6FB5]/60 text-[#FF6FB5] hover:bg-[#FF2E9A]/25'
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
+                      </button>
                     </div>
 
-                    {/* Price + Compact Actions */}
-                    <div className="pt-2 border-t border-white/10 space-y-2">
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          className={
-                            priceInfo.isComingSoon
-                              ? 'font-display font-extrabold text-[10px] sm:text-xs uppercase tracking-wide text-[#00FF9D] truncate'
-                              : 'font-display font-black text-sm sm:text-base text-[#FFD166] tabular-nums'
-                          }
-                        >
-                          {priceInfo.label}
-                        </span>
+                    {/* Compact Grid Card Body */}
+                    <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 justify-between gap-2.5">
+                      <div className="space-y-1.5">
                         <button
                           type="button"
                           onClick={() => openDetail(product)}
-                          aria-label={`View full specs for ${product.name}`}
-                          className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
+                          className="text-left block w-full cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          Specs
+                          <h3 className="font-display font-extrabold text-xs sm:text-sm text-white group-hover:text-[#00D4FF] transition-colors leading-snug line-clamp-2">
+                            {product.name}
+                          </h3>
                         </button>
+
+                        <div className="space-y-0.5 text-[11px] text-[#E9D5FF]/90">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Palette className="w-3 h-3 text-[#FF6FB5] shrink-0" />
+                            <span className="truncate">{product.colours}</span>
+                          </div>
+                          <div className="hidden sm:flex items-center gap-1.5 min-w-0">
+                            <Ruler className="w-3 h-3 text-[#00D4FF] shrink-0" />
+                            <span className="truncate">{product.size}</span>
+                          </div>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onAddToCart(product, 1)}
-                        className="btn-neon-primary w-full !min-h-[36px] !py-1.5 !px-2.5 text-[10px] sm:text-xs"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          {priceInfo.isComingSoon ? 'Enquire / Cart' : 'Add to Cart'}
-                        </span>
-                      </button>
+                      {/* Price + Compact Actions */}
+                      <div className="pt-2 border-t border-white/10 space-y-2">
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className={
+                              priceInfo.isComingSoon
+                                ? 'font-display font-extrabold text-[10px] sm:text-xs uppercase tracking-wide text-[#00FF9D] truncate'
+                                : 'font-display font-black text-sm sm:text-base text-[#FFD166] tabular-nums'
+                            }
+                          >
+                            {priceInfo.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openDetail(product)}
+                            aria-label={`View full specs for ${product.name}`}
+                            className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Specs
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={outOfStock}
+                          onClick={() => onAddToCart(product, 1)}
+                          className={
+                            outOfStock
+                              ? 'w-full min-h-[36px] py-1.5 px-2.5 rounded-full bg-white/10 border border-white/15 text-white/50 font-display font-bold uppercase text-[10px] sm:text-xs cursor-not-allowed'
+                              : 'btn-neon-primary w-full !min-h-[36px] !py-1.5 !px-2.5 text-[10px] sm:text-xs'
+                          }
+                        >
+                          {!outOfStock && <ShoppingBag className="w-3.5 h-3.5 shrink-0" />}
+                          <span className="truncate">
+                            {outOfStock
+                              ? 'Sold Out'
+                              : priceInfo.isComingSoon
+                                ? 'Enquire / Cart'
+                                : 'Add to Cart'}
+                          </span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Progressive Pagination Controls for Fast Initial Load */}
+            {remainingCount > 0 && (
+              <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleCount((prev) => prev + LOAD_MORE_STEP)
+                  }
+                  className="btn-neon-blue text-xs sm:text-sm px-7"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                  Load More Creations ({Math.min(LOAD_MORE_STEP, remainingCount)} more)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(filteredProducts.length)}
+                  className="btn-neon-outline text-xs sm:text-sm px-6 border-[#00FF9D]/60 text-[#7CF2C0]"
+                >
+                  Show All {filteredProducts.length} Pieces
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -343,7 +434,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
           aria-modal="true"
           aria-labelledby="pdp-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#04010C]/85 backdrop-blur-md overflow-y-auto"
-          onClick={() => setActiveProduct(null)}
+          onClick={() => setActiveProductId(null)}
         >
           <div
             className="cosmic-panel w-full max-w-4xl overflow-hidden my-auto border-[#00D4FF]/60 shadow-[0_0_60px_rgba(255,46,154,0.35),0_0_60px_rgba(0,212,255,0.28)]"
@@ -355,18 +446,25 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 <img
                   src={activeProduct.imageUrl}
                   alt={activeProduct.imageAltText || activeProduct.name}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
                   className="w-full h-full max-h-[600px] object-contain"
                 />
                 <span className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[#070312]/85 border border-[#00FF9D]/70 text-[#00FF9D] text-xs font-display font-extrabold uppercase tracking-wider">
                   {categoryLabel(activeProduct.category)}
                 </span>
+                {activeProduct.inStock === false && (
+                  <span className="absolute bottom-4 left-4 px-3.5 py-1.5 rounded-full bg-[#FF2E9A] text-white text-xs font-display font-black uppercase tracking-wider shadow-[0_0_16px_rgba(255,46,154,0.8)]">
+                    Currently Sold Out
+                  </span>
+                )}
               </div>
 
               {/* Right Contiguous Purchase Module */}
               <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between gap-6 relative">
                 <button
                   type="button"
-                  onClick={() => setActiveProduct(null)}
+                  onClick={() => setActiveProductId(null)}
                   aria-label="Close product details"
                   className="absolute top-4 right-4 icon-btn-neon w-10 h-10"
                 >
@@ -384,7 +482,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   {(() => {
                     const pInfo = formatProductPrice(activeProduct.price, settings);
                     return (
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <span
                           className={
                             pInfo.isComingSoon
@@ -462,45 +560,63 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
                 {/* Quantity + Add to Cart + Wishlist */}
                 <div className="space-y-3 pt-2 border-t border-white/10">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
-                      Quantity
-                    </span>
-                    <div className="flex items-center gap-2 rounded-full bg-white/5 border border-[#00D4FF]/45 p-1">
-                      <button
-                        type="button"
-                        onClick={() => setModalQty((q) => Math.max(1, q - 1))}
-                        aria-label="Decrease quantity"
-                        className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </button>
-                      <span className="w-8 text-center font-display font-black text-white">
-                        {modalQty}
+                  {activeProduct.inStock !== false && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                        Quantity
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setModalQty((q) => Math.min(20, q + 1))}
-                        aria-label="Increase quantity"
-                        className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2 rounded-full bg-white/5 border border-[#00D4FF]/45 p-1">
+                        <button
+                          type="button"
+                          onClick={() => setModalQty((q) => Math.max(1, q - 1))}
+                          aria-label="Decrease quantity"
+                          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="w-8 text-center font-display font-black text-white">
+                          {modalQty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setModalQty((q) => Math.min(20, q + 1))}
+                          aria-label="Increase quantity"
+                          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div className="flex flex-col sm:flex-row gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onAddToCart(activeProduct, modalQty);
-                        setActiveProduct(null);
-                      }}
-                      className="btn-neon-primary flex-1 text-sm"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                      Enquire / Add to Cart
-                    </button>
+                    {activeProduct.inStock === false ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveProductId(null);
+                          onNavigate('custom');
+                        }}
+                        className="btn-neon-green flex-1 text-sm"
+                      >
+                        <Wand2 className="w-4 h-4" />
+                        Request Similar Custom Piece
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAddToCart(activeProduct, modalQty);
+                          setActiveProductId(null);
+                        }}
+                        className="btn-neon-primary flex-1 text-sm"
+                      >
+                        <ShoppingBag className="w-4 h-4" />
+                        {formatProductPrice(activeProduct.price, settings).isComingSoon
+                          ? 'Enquire / Add to Cart'
+                          : 'Add to Cart'}
+                      </button>
+                    )}
 
                     <button
                       type="button"

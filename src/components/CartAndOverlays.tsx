@@ -99,6 +99,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     }
   }, [activeModal, cart, customerName, customerEmail, customerPhone]);
 
+  // Close Search / Wishlist / Cart / Checkout / Thank You modals on Escape
+  useEffect(() => {
+    if (activeModal === 'none' || activeModal === 'admin') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeModal, onClose]);
+
   if (activeModal === 'none' || activeModal === 'admin') return null;
 
   // Calculate cart total when real prices are enabled
@@ -350,6 +360,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     <img
                       src={item.imageUrl}
                       alt={item.imageAltText || item.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-16 h-16 rounded-xl object-cover shrink-0"
                     />
                     <div className="flex-1 min-w-0">
@@ -358,18 +370,23 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                       </p>
                       <p className="text-xs text-[#00D4FF] truncate">{item.colours}</p>
                       <p className="text-xs font-bold text-[#00FF9D] mt-0.5">
-                        {pInfo.label}
+                        {item.inStock === false ? 'Sold Out' : pInfo.label}
                       </p>
                     </div>
                     <button
                       type="button"
+                      disabled={item.inStock === false}
                       onClick={() => {
                         onAddToCart(item, 1);
                         onSetModal('cart');
                       }}
-                      className="btn-neon-primary text-xs px-4 py-2 min-h-[40px]"
+                      className={
+                        item.inStock === false
+                          ? 'px-4 py-2 min-h-[40px] rounded-full bg-white/10 text-white/45 text-xs font-display font-bold uppercase cursor-not-allowed'
+                          : 'btn-neon-primary text-xs px-4 py-2 min-h-[40px]'
+                      }
                     >
-                      Add
+                      {item.inStock === false ? 'Sold Out' : 'Add'}
                     </button>
                   </div>
                 );
@@ -430,6 +447,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   <img
                     src={item.imageUrl}
                     alt={item.imageAltText || item.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-20 h-20 rounded-xl object-cover shrink-0"
                   />
                   <div className="flex-1 min-w-0 space-y-1">
@@ -437,18 +456,25 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                       {item.name}
                     </p>
                     <p className="text-xs text-[#00FF9D] font-bold">
-                      {formatProductPrice(item.price, settings).label}
+                      {item.inStock === false
+                        ? 'Currently Sold Out'
+                        : formatProductPrice(item.price, settings).label}
                     </p>
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
+                        disabled={item.inStock === false}
                         onClick={() => {
                           onAddToCart(item, 1);
                           onSetModal('cart');
                         }}
-                        className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#FF2E9A] to-[#00D4FF] text-white text-xs font-display font-extrabold uppercase cursor-pointer"
+                        className={
+                          item.inStock === false
+                            ? 'px-3.5 py-1.5 rounded-full bg-white/10 text-white/45 text-xs font-display font-extrabold uppercase cursor-not-allowed'
+                            : 'px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#FF2E9A] to-[#00D4FF] text-white text-xs font-display font-extrabold uppercase cursor-pointer'
+                        }
                       >
-                        Add to Cart
+                        {item.inStock === false ? 'Sold Out' : 'Add to Cart'}
                       </button>
                       <button
                         type="button"

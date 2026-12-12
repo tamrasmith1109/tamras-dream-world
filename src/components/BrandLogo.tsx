@@ -26,7 +26,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         {/* Rotating neon blue / pink / green glow ring */}
         <div
           aria-hidden="true"
-          className="absolute inset-1 rounded-full bg-[conic-gradient(from_0deg,#FF2E9A,#7B2FFF,#00D4FF,#00FF9D,#FFD166,#FF2E9A)] blur-2xl opacity-75 animate-spin-ring"
+          className="absolute inset-1 rounded-full bg-[conic-gradient(from_0deg,#FF2E9A,#7B2FFF,#00D4FF,#00FF9D,#FFD166,#FF2E9A)] blur-xl opacity-70 animate-spin-ring"
         />
         <div
           aria-hidden="true"
@@ -40,6 +40,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           <img
             src={src}
             alt="Tam's Dream World Logo"
+            width={360}
+            height={360}
+            fetchPriority="high"
+            decoding="async"
             className="w-full h-full object-contain select-none"
           />
         </div>
@@ -55,6 +59,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         <img
           src={src}
           alt="Tam's Dream World Logo"
+          width={56}
+          height={56}
+          decoding="async"
           className="w-full h-full object-contain select-none"
         />
       </div>
@@ -69,6 +76,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       <img
         src={src}
         alt="Tam's Dream World Logo"
+        width={96}
+        height={96}
+        loading="lazy"
+        decoding="async"
         className="w-full h-full object-contain select-none"
       />
     </div>

@@ -33,14 +33,16 @@ export function compressImageFile(
         }
         ctx.drawImage(img, 0, 0, targetW, targetH);
 
-        // Preserve transparency for PNG logos if small enough, else JPEG
-        const isPng = file.type === 'image/png';
-        let dataUrl = canvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', quality);
-        if (dataUrl.length > 420000) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.74);
+        // Prefer WebP for smaller & faster uploads; fall back cleanly to JPEG
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > 350000) {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
         }
-        if (dataUrl.length > 420000) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.58);
+        if (dataUrl.length > 350000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+        }
+        if (dataUrl.length > 350000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.55);
         }
         resolve(dataUrl);
       };

@@ -1,21 +1,50 @@
 import React, { useState } from 'react';
-import { Mail, Send, Sparkles, CheckCircle2, MessageCircleHeart } from 'lucide-react';
+import {
+  Mail,
+  Send,
+  CheckCircle2,
+  MessageCircleHeart,
+  ArrowLeft,
+  Copy,
+  Check,
+  Wand2,
+  ShoppingBag,
+} from 'lucide-react';
 import { sendTamEmailNotification, submitCustomerMessage } from '../utils/storeApi';
-import type { StoreSettings } from '../types';
+import type { PageView, ProductCategory, StoreSettings } from '../types';
 
 interface ContactSectionProps {
   settings: StoreSettings;
+  onNavigate: (
+    page: PageView,
+    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+  ) => void;
 }
 
-export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
+export const ContactSection: React.FC<ContactSectionProps> = ({
+  settings,
+  onNavigate,
+}) => {
   const [senderName, setSenderName] = useState('');
   const [senderEmail, setSenderEmail] = useState('');
   const [body, setBody] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [sentNote, setSentNote] = useState('');
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   const tamEmail = settings.tamEmail?.trim() || '';
+
+  const handleCopyEmail = async () => {
+    if (!tamEmail) return;
+    try {
+      await navigator.clipboard.writeText(tamEmail);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2500);
+    } catch {
+      // Clipboard blocked in iframe; fallback silent
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,20 +98,43 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
   };
 
   return (
-    <section id="contact" className="relative py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl mx-auto">
-        <div className="text-center max-w-2xl mx-auto space-y-4 mb-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FF2E9A]/15 border border-[#FF2E9A]/60 text-[#FF6FB5] text-xs font-display font-extrabold uppercase tracking-[0.2em]">
+    <section id="contact" className="relative py-8 sm:py-14 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Clean Subpage Breadcrumb Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('home', { category: 'all' })}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#00D4FF]" />
+            Back to Shop
+          </button>
+
+          <div className="flex items-center gap-2 text-xs text-[#E9D5FF]/70 font-display uppercase tracking-wider">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="hover:text-[#00D4FF] cursor-pointer"
+            >
+              Home
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="text-[#7CF2C0] font-bold">Email Tam Directly</span>
+          </div>
+        </div>
+
+        <div className="text-center max-w-2xl mx-auto space-y-4">
+          <div className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#FF6FB5]">
             <MessageCircleHeart className="w-3.5 h-3.5 text-[#00FF9D]" />
             Direct To Studio
-            <Sparkles className="w-3.5 h-3.5 text-[#00D4FF]" />
           </div>
-          <h2 className="font-display font-black uppercase text-4xl sm:text-5xl heading-cosmic">
-            MESSAGE TAMRA
-          </h2>
+          <h1 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl heading-cosmic">
+            EMAIL TAM DIRECTLY
+          </h1>
           <p className="text-[#E9D5FF] text-base sm:text-lg">
             Have a question about shipping, custom colours, wholesale gifts, or a piece
-            you fell in love with? Drop Tamra a message or email her directly!
+            you fell in love with? Email Tam directly or send a studio message below!
           </p>
         </div>
 
@@ -93,25 +145,39 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#FF2E9A] to-[#00D4FF] flex items-center justify-center shadow-[0_0_24px_rgba(255,46,154,0.55)]">
                 <Mail className="w-7 h-7 text-white" />
               </div>
-              <h3 className="font-display font-black uppercase text-2xl text-white">
+              <h2 className="font-display font-black uppercase text-2xl text-white">
                 Email Tam Directly
-              </h3>
+              </h2>
               <p className="text-sm sm:text-base text-[#E9D5FF] leading-relaxed">
                 Prefer to send photos of your room or inspiration pics straight from your
                 inbox? Tap below to email Tam directly anytime.
               </p>
 
-              <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/45 p-4 space-y-1">
+              <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/45 p-4 space-y-2">
                 <span className="text-[11px] font-display font-bold uppercase tracking-widest text-[#00FF9D] block">
                   Tam&apos;s Studio Email
                 </span>
                 {tamEmail ? (
-                  <a
-                    href={`mailto:${tamEmail}`}
-                    className="text-base sm:text-lg font-bold text-[#00D4FF] hover:text-[#FF6FB5] break-all transition-colors"
-                  >
-                    {tamEmail}
-                  </a>
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href={`mailto:${tamEmail}`}
+                      className="text-sm sm:text-base font-bold text-[#00D4FF] hover:text-[#FF6FB5] break-all transition-colors"
+                    >
+                      {tamEmail}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopyEmail}
+                      aria-label="Copy Tam's email address"
+                      className="p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-[#7CF2C0] shrink-0 cursor-pointer"
+                    >
+                      {copiedEmail ? (
+                        <Check className="w-4 h-4 text-[#00FF9D]" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                 ) : (
                   <p className="text-sm text-[#FFD166]">
                     Set Tam&apos;s email in Admin Panel → Store Settings so it displays
@@ -121,21 +187,42 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
               </div>
             </div>
 
-            {tamEmail ? (
-              <a
-                href={`mailto:${tamEmail}?subject=${encodeURIComponent(
-                  "Hello from Tam's Dream World!",
-                )}`}
-                className="btn-neon-primary w-full text-sm"
-              >
-                <Mail className="w-4 h-4" />
-                Email Tam
-              </a>
-            ) : (
-              <div className="text-xs text-[#E9D5FF]/70">
-                Messages sent on the right are always saved in Tam&apos;s Admin Panel.
+            <div className="space-y-3">
+              {tamEmail ? (
+                <a
+                  href={`mailto:${tamEmail}?subject=${encodeURIComponent(
+                    "Hello from Tam's Dream World!",
+                  )}`}
+                  className="btn-neon-primary w-full text-sm"
+                >
+                  <Mail className="w-4 h-4" />
+                  Open Email App
+                </a>
+              ) : (
+                <div className="text-xs text-[#E9D5FF]/70">
+                  Messages sent on the right are always saved in Tam&apos;s Admin Panel.
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('home', { category: 'all', scrollToShop: true })}
+                  className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-display font-bold uppercase text-[#00D4FF] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  Shop All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('custom')}
+                  className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-display font-bold uppercase text-[#FF6FB5] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  Custom Order
+                </button>
               </div>
-            )}
+            </div>
           </div>
 
           {/* Contact Form Card */}
@@ -143,6 +230,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
             onSubmit={handleSubmit}
             className="lg:col-span-7 cosmic-panel p-7 sm:p-8 space-y-5 border-[#00D4FF]/50"
           >
+            <h2 className="font-display font-black uppercase text-xl text-white">
+              Send A Studio Message
+            </h2>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label

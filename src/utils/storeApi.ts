@@ -115,10 +115,58 @@ function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
   ) {
     merged.announcementText = DEFAULT_SETTINGS.announcementText;
   }
+  // Refresh bundled hashed asset URLs if an older build path was cached in storage
+  if (
+    merged.logoUrl &&
+    (merged.logoUrl.startsWith('/assets/') ||
+      merged.logoUrl.startsWith('/src/assets/'))
+  ) {
+    merged.logoUrl = DEFAULT_SETTINGS.logoUrl;
+  }
+  if (
+    merged.aboutPhotoUrl &&
+    (merged.aboutPhotoUrl.startsWith('/assets/') ||
+      merged.aboutPhotoUrl.startsWith('/src/assets/'))
+  ) {
+    merged.aboutPhotoUrl = DEFAULT_SETTINGS.aboutPhotoUrl;
+  }
   return merged;
 }
 
-const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v4_dreamcatchers_1_34';
+const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v5_webp_sync';
+const SYNC_CHANNEL_NAME = 'tdw_store_sync_v1';
+
+/**
+ * Keeps Tam's custom photo uploads (data:image/... or https://...) and all edited
+ * text/prices intact while automatically refreshing bundled Vite /assets/* URLs
+ * whenever the site is rebuilt (for example after converting JPGs to fast WebP).
+ */
+function refreshStaticAssetUrls(list: Product[]): Product[] {
+  const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
+  return list.map((p) => {
+    const def = defaultMap.get(p.id);
+    if (!def) return p;
+    const isBundledAsset =
+      !p.imageUrl ||
+      p.imageUrl.startsWith('/assets/') ||
+      p.imageUrl.startsWith('/src/assets/');
+    const nextImageUrl = isBundledAsset ? def.imageUrl : p.imageUrl;
+    if (
+      nextImageUrl === p.imageUrl &&
+      p.colourTags?.length &&
+      p.imageAltText
+    ) {
+      return p;
+    }
+    return {
+      ...p,
+      imageUrl: nextImageUrl,
+      colourTags: p.colourTags?.length ? p.colourTags : def.colourTags,
+      imageAltText: p.imageAltText || def.imageAltText,
+      productNumber: p.productNumber ?? def.productNumber,
+    };
+  });
+}
 
 function mergeCatalogRelease(existing: Product[] | null): Product[] {
   if (!existing || existing.length === 0) {
@@ -136,28 +184,103 @@ function mergeCatalogRelease(existing: Product[] | null): Product[] {
   } catch {
     alreadyMerged = false;
   }
-  if (alreadyMerged) return existing;
 
-  const existingIds = new Set(existing.map((p) => p.id));
-  const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
-  const enrichedExisting = existing.map((p) => {
-    const def = defaultMap.get(p.id);
-    if (!def) return p;
-    return {
-      ...p,
-      colourTags: p.colourTags?.length ? p.colourTags : def.colourTags,
-      imageAltText: p.imageAltText || def.imageAltText,
-      productNumber: p.productNumber ?? def.productNumber,
-    };
-  });
+  const refreshedExisting = refreshStaticAssetUrls(existing);
+  if (alreadyMerged) return refreshedExisting;
+
+  const existingIds = new Set(refreshedExisting.map((p) => p.id));
   const newOnes = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
-  const merged = newOnes.length > 0 ? [...newOnes, ...enrichedExisting] : enrichedExisting;
+  const merged =
+    newOnes.length > 0 ? [...newOnes, ...refreshedExisting] : refreshedExisting;
   try {
     localStorage.setItem(CATALOG_RELEASE_KEY, '1');
   } catch {
     // ignore
   }
   return merged;
+}
+
+function broadcastStoreUpdate(
+  type: 'products' | 'settings',
+  payload: Product[] | StoreSettings,
+): void {
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      ch.postMessage({ type, payload, ts: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // Ignore BroadcastChannel errors in restricted contexts
+  }
+}
+
+export function subscribeStoreSync(handlers: {
+  onProducts: (products: Product[]) => void;
+  onSettings: (settings: StoreSettings) => void;
+}): () => void {
+  let channel: BroadcastChannel | null = null;
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      channel.onmessage = (event: MessageEvent) => {
+        const msg = event.data as {
+          type?: string;
+          payload?: unknown;
+        } | null;
+        if (!msg) return;
+        if (msg.type === 'products' && Array.isArray(msg.payload)) {
+          handlers.onProducts(refreshStaticAssetUrls(msg.payload as Product[]));
+        } else if (
+          msg.type === 'settings' &&
+          msg.payload &&
+          typeof msg.payload === 'object'
+        ) {
+          handlers.onSettings(
+            normalizeSettings(msg.payload as Partial<StoreSettings>),
+          );
+        }
+      };
+    }
+  } catch {
+    channel = null;
+  }
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === LS_KEYS.products && e.newValue) {
+      try {
+        const parsed = JSON.parse(e.newValue) as Product[];
+        if (Array.isArray(parsed)) {
+          handlers.onProducts(refreshStaticAssetUrls(parsed));
+        }
+      } catch {
+        // ignore invalid json
+      }
+    } else if (e.key === LS_KEYS.settings && e.newValue) {
+      try {
+        const parsed = JSON.parse(e.newValue) as Partial<StoreSettings>;
+        if (parsed && typeof parsed === 'object') {
+          handlers.onSettings(normalizeSettings(parsed));
+        }
+      } catch {
+        // ignore invalid json
+      }
+    }
+  };
+
+  window.addEventListener('storage', onStorage);
+
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    if (channel) {
+      try {
+        channel.close();
+      } catch {
+        // ignore
+      }
+    }
+  };
 }
 
 export async function loadPublicStore(): Promise<{
@@ -251,6 +374,7 @@ export async function saveAdminProducts(
   products: Product[],
 ): Promise<Product[]> {
   writeLocal(LS_KEYS.products, products);
+  broadcastStoreUpdate('products', products);
   await fetchJsonSafe('/api/store/admin/products', {
     method: 'PUT',
     headers: {
@@ -267,6 +391,7 @@ export async function saveAdminSettings(
   settings: StoreSettings,
 ): Promise<StoreSettings> {
   writeLocal(LS_KEYS.settings, settings);
+  broadcastStoreUpdate('settings', settings);
   await fetchJsonSafe('/api/store/admin/settings', {
     method: 'PUT',
     headers: {

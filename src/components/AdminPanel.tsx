@@ -230,6 +230,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isUnlocked, pinInput, verifyingPin]);
 
+  // Allow Escape to close unlocked Admin Panel when not actively typing in an input
+  useEffect(() => {
+    if (!isOpen || !isUnlocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const tag = (document.activeElement?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isUnlocked, onClose]);
+
   if (!isOpen) return null;
 
   const showToast = (msg: string) => {
@@ -387,13 +400,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const updatedProduct = buildProductFromForm(cardDraft, existingProd);
     const nextList = products.map((p) => (p.id === prodId ? updatedProduct : p));
 
-    const saved = await saveAdminProducts(adminToken, nextList);
-    onProductsChange(saved);
+    // Optimistically sync to storefront immediately
+    onProductsChange(nextList);
+
+    // If Tam entered a real price while Real Prices mode was off, auto-enable live
+    // price display so the edited price shows immediately on the matching Shop card
+    // (products without a price still show "Price Coming Soon").
+    const shouldEnableRealPrices =
+      Boolean(updatedProduct.price.trim()) && !settings.enableRealPrices;
+    if (shouldEnableRealPrices) {
+      const nextSettings: StoreSettings = {
+        ...settings,
+        enableRealPrices: true,
+      };
+      onSettingsChange(nextSettings);
+      await Promise.all([
+        saveAdminProducts(adminToken, nextList),
+        saveAdminSettings(adminToken, nextSettings),
+      ]);
+    } else {
+      await saveAdminProducts(adminToken, nextList);
+    }
+
     setSavingCardId(null);
     setExpandedProductId(null);
     setCardDraft(null);
     setConfirmDeleteId(null);
-    showToast(`Saved "${updatedProduct.name}" live!`);
+    showToast(`Saved "${updatedProduct.name}" — synced live to the Shop!`);
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -414,12 +447,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       ? products.map((p) => (p.id === nextProduct.id ? nextProduct : p))
       : [nextProduct, ...products];
 
-    const saved = await saveAdminProducts(adminToken, nextList);
-    onProductsChange(saved);
+    onProductsChange(nextList);
+
+    const shouldEnableRealPrices =
+      Boolean(nextProduct.price.trim()) && !settings.enableRealPrices;
+    if (shouldEnableRealPrices) {
+      const nextSettings: StoreSettings = {
+        ...settings,
+        enableRealPrices: true,
+      };
+      onSettingsChange(nextSettings);
+      await Promise.all([
+        saveAdminProducts(adminToken, nextList),
+        saveAdminSettings(adminToken, nextSettings),
+      ]);
+    } else {
+      await saveAdminProducts(adminToken, nextList);
+    }
+
     setShowProductForm(false);
     setProductForm(EMPTY_PRODUCT_FORM);
     setSavingProduct(false);
-    showToast(isEdit ? 'Product updated live!' : 'New product published to Shop!');
+    showToast(
+      isEdit
+        ? 'Product updated & synced live to the Shop!'
+        : 'New product published live to the Shop!',
+    );
   };
 
   const handleDeleteProduct = async (productId: string) => {

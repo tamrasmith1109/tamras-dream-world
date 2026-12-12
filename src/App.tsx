@@ -1,34 +1,145 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { ArrowUp, CheckCircle2 } from 'lucide-react';
 import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from './data/defaults';
-import { loadAdminStore, loadPublicStore } from './utils/storeApi';
+import {
+  loadAdminStore,
+  loadPublicStore,
+  subscribeStoreSync,
+} from './utils/storeApi';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CosmicBackdrop } from './components/CosmicBackdrop';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { ShopSection } from './components/ShopSection';
-import { AboutTamSection } from './components/AboutTamSection';
-import { CustomOrderSection } from './components/CustomOrderSection';
-import { ContactSection } from './components/ContactSection';
 import { TestimonialsNewsletterFooter } from './components/TestimonialsNewsletterFooter';
-import { CartAndOverlays } from './components/CartAndOverlays';
-import { AdminPanel } from './components/AdminPanel';
 import type {
   ActiveModal,
   CartItem,
   CustomSpec,
   MessageRecord,
   OrderRecord,
+  PageView,
   Product,
   ProductCategory,
   StoreSettings,
   SubscriberRecord,
 } from './types';
 
+// Lazy-load secondary pages & heavy modals to keep initial Home load super fast
+const AboutTamSection = lazy(() =>
+  import('./components/AboutTamSection').then((m) => ({
+    default: m.AboutTamSection,
+  })),
+);
+const CustomOrderSection = lazy(() =>
+  import('./components/CustomOrderSection').then((m) => ({
+    default: m.CustomOrderSection,
+  })),
+);
+const ContactSection = lazy(() =>
+  import('./components/ContactSection').then((m) => ({
+    default: m.ContactSection,
+  })),
+);
+const CartAndOverlays = lazy(() =>
+  import('./components/CartAndOverlays').then((m) => ({
+    default: m.CartAndOverlays,
+  })),
+);
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({
+    default: m.AdminPanel,
+  })),
+);
+
 const CART_STORAGE_KEY = 'tdw_cart_v1';
 const WISHLIST_STORAGE_KEY = 'tdw_wishlist_v1';
 
+const PAGE_PATHS: Record<PageView, string> = {
+  home: '/',
+  about: '/about',
+  custom: '/custom',
+  contact: '/contact',
+};
+
+const PAGE_TITLES: Record<PageView, string> = {
+  home: "Tam's Dream World — Handmade Sun Catchers & Dream Catchers",
+  about: "About Tamra — Tam's Dream World",
+  custom: "Custom Dream Catchers & Sun Catchers — Tam's Dream World",
+  contact: "Email Tam Directly — Tam's Dream World",
+};
+
+function getPageFromPathname(pathname: string): PageView {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '/about' || clean === '/about-tam' || clean === '/about-tamra') {
+    return 'about';
+  }
+  if (clean === '/custom' || clean === '/custom-orders') {
+    return 'custom';
+  }
+  if (clean === '/contact' || clean === '/email-tam') {
+    return 'contact';
+  }
+  return 'home';
+}
+
+function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): CartItem[] {
+  const productMap = new Map(latestProducts.map((p) => [p.id, p]));
+  let changed = false;
+  const nextCart: CartItem[] = [];
+
+  for (const item of prevCart) {
+    if (item.isCustom || !item.productId) {
+      nextCart.push(item);
+      continue;
+    }
+    const prod = productMap.get(item.productId);
+    if (!prod) {
+      // Product was removed in Admin Panel — drop it from cart cleanly
+      changed = true;
+      continue;
+    }
+    if (
+      item.name !== prod.name ||
+      item.category !== prod.category ||
+      item.imageUrl !== prod.imageUrl ||
+      item.colours !== prod.colours ||
+      item.size !== prod.size ||
+      item.price !== prod.price
+    ) {
+      changed = true;
+      nextCart.push({
+        ...item,
+        name: prod.name,
+        category: prod.category,
+        imageUrl: prod.imageUrl,
+        colours: prod.colours,
+        size: prod.size,
+        price: prod.price,
+      });
+    } else {
+      nextCart.push(item);
+    }
+  }
+
+  return changed ? nextCart : prevCart;
+}
+
+const PageLoaderFallback: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center px-4">
+    <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-[#120729] border border-[#00D4FF]/50 text-xs font-display font-bold uppercase tracking-widest text-[#7CF2C0]">
+      <span className="w-2.5 h-2.5 rounded-full bg-[#FF2E9A] animate-ping" />
+      Loading Dream World...
+    </div>
+  </div>
+);
+
 function StorefrontApp() {
+  const [activePage, setActivePage] = useState<PageView>(() =>
+    typeof window !== 'undefined'
+      ? getPageFromPathname(window.location.pathname)
+      : 'home',
+  );
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
 
@@ -37,6 +148,7 @@ function StorefrontApp() {
   );
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
   const [toast, setToast] = useState('');
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
   // Client cart & wishlist persisted in localStorage
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -63,6 +175,68 @@ function StorefrontApp() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
 
+  // Apply products update AND immediately sync any matching items in Cart & Wishlist
+  const handleProductsChange = useCallback((nextProducts: Product[]) => {
+    setProducts(nextProducts);
+    setCart((prevCart) => syncCartWithProducts(prevCart, nextProducts));
+  }, []);
+
+  // Update browser tab title & listen for Back/Forward navigation
+  useEffect(() => {
+    document.title = PAGE_TITLES[activePage];
+  }, [activePage]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActivePage(getPageFromPathname(window.location.pathname));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Floating Back-to-Top button visibility
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 450);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleNavigate = useCallback(
+    (
+      page: PageView,
+      options?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    ) => {
+      if (options?.category) {
+        setSelectedCategory(options.category);
+      }
+
+      const targetPath = PAGE_PATHS[page];
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ page }, '', targetPath);
+      }
+      setActivePage(page);
+
+      if (page === 'home' && options?.scrollToShop) {
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            const shopEl = document.getElementById('shop');
+            if (shopEl) {
+              shopEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }, 40);
+        });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
@@ -84,15 +258,24 @@ function StorefrontApp() {
     let active = true;
     loadPublicStore().then(({ products: loadedProducts, settings: loadedSettings }) => {
       if (!active) return;
-      setProducts(loadedProducts);
+      handleProductsChange(loadedProducts);
       setSettings(loadedSettings);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [handleProductsChange]);
 
-  // Load private Admin data whenever keypad is unlocked or Admin panel opens
+  // Real-time cross-tab sync so Admin edits update other open storefront tabs instantly
+  useEffect(() => {
+    return subscribeStoreSync({
+      onProducts: (syncedProducts) => handleProductsChange(syncedProducts),
+      onSettings: (syncedSettings) => setSettings(syncedSettings),
+    });
+  }, [handleProductsChange]);
+
+  // Load private Admin data ONLY when unlocked and opening Admin Panel
+  // (never re-fetch/clobber state when closing Admin Panel!)
   useEffect(() => {
     if (!adminToken) {
       setOrders([]);
@@ -100,11 +283,13 @@ function StorefrontApp() {
       setSubscribers([]);
       return;
     }
+    if (activeModal !== 'admin') return;
+
     let active = true;
     const syncAdmin = async () => {
       const data = await loadAdminStore(adminToken);
       if (!active) return;
-      setProducts(data.products);
+      handleProductsChange(data.products);
       setSettings(data.settings);
       setOrders(data.orders);
       setMessages(data.messages);
@@ -114,81 +299,93 @@ function StorefrontApp() {
     return () => {
       active = false;
     };
-  }, [adminToken, activeModal]);
+  }, [adminToken, activeModal, handleProductsChange]);
 
-  const notifyUser = (msg: string) => {
+  const notifyUser = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
-  };
+  }, []);
 
-  const handleToggleWishlist = (productId: string) => {
-    setWishlistIds((prev) => {
-      const exists = prev.includes(productId);
-      notifyUser(
-        exists ? 'Removed from your favourites.' : 'Saved to your favourites!',
-      );
-      return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
-    });
-  };
+  const handleToggleWishlist = useCallback(
+    (productId: string) => {
+      setWishlistIds((prev) => {
+        const exists = prev.includes(productId);
+        notifyUser(
+          exists ? 'Removed from your favourites.' : 'Saved to your favourites!',
+        );
+        return exists ? prev.filter((id) => id !== productId) : [...prev, productId];
+      });
+    },
+    [notifyUser],
+  );
 
-  const handleAddToCart = (product: Product, qty = 1) => {
-    setCart((prev) => {
-      const existingIndex = prev.findIndex(
-        (item) => !item.isCustom && item.productId === product.id,
-      );
-      if (existingIndex >= 0) {
-        const next = [...prev];
-        next[existingIndex] = {
-          ...next[existingIndex],
-          quantity: Math.min(20, next[existingIndex].quantity + qty),
-        };
-        return next;
+  const handleAddToCart = useCallback(
+    (product: Product, qty = 1) => {
+      if (product.inStock === false) {
+        notifyUser(`"${product.name}" is currently sold out.`);
+        return;
       }
-      return [
-        ...prev,
-        {
-          cartItemId: `item_${product.id}`,
-          productId: product.id,
-          name: product.name,
-          category: product.category,
-          imageUrl: product.imageUrl,
-          colours: product.colours,
-          size: product.size,
-          price: product.price,
-          quantity: qty,
-          isCustom: false,
-        },
-      ];
-    });
-    notifyUser(`Added "${product.name}" to your Dream Cart!`);
-  };
+      setCart((prev) => {
+        const existingIndex = prev.findIndex(
+          (item) => !item.isCustom && item.productId === product.id,
+        );
+        if (existingIndex >= 0) {
+          const next = [...prev];
+          next[existingIndex] = {
+            ...next[existingIndex],
+            name: product.name,
+            category: product.category,
+            imageUrl: product.imageUrl,
+            colours: product.colours,
+            size: product.size,
+            price: product.price,
+            quantity: Math.min(20, next[existingIndex].quantity + qty),
+          };
+          return next;
+        }
+        return [
+          ...prev,
+          {
+            cartItemId: `item_${product.id}`,
+            productId: product.id,
+            name: product.name,
+            category: product.category,
+            imageUrl: product.imageUrl,
+            colours: product.colours,
+            size: product.size,
+            price: product.price,
+            quantity: qty,
+            isCustom: false,
+          },
+        ];
+      });
+      notifyUser(`Added "${product.name}" to your Dream Cart!`);
+    },
+    [notifyUser],
+  );
 
-  const handleAddCustomToCart = (
-    spec: CustomSpec,
-    openCheckoutImmediately: boolean,
-  ) => {
-    const customItem: CartItem = {
-      cartItemId: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: `Custom ${spec.pieceType}`,
-      category: 'custom',
-      imageUrl: '',
-      colours: spec.coloursWanted,
-      size: spec.size,
-      price: '',
-      quantity: 1,
-      isCustom: true,
-      customSpec: spec,
-    };
-    setCart((prev) => [...prev, customItem]);
-    notifyUser(`Added Custom ${spec.pieceType} to your Dream Cart!`);
-    if (openCheckoutImmediately) {
-      setActiveModal('checkout');
-    } else {
-      setActiveModal('cart');
-    }
-  };
+  const handleAddCustomToCart = useCallback(
+    (spec: CustomSpec, openCheckoutImmediately: boolean) => {
+      const customItem: CartItem = {
+        cartItemId: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: `Custom ${spec.pieceType}`,
+        category: 'custom',
+        imageUrl: '',
+        colours: spec.coloursWanted,
+        size: spec.size,
+        price: '',
+        quantity: 1,
+        isCustom: true,
+        customSpec: spec,
+      };
+      setCart((prev) => [...prev, customItem]);
+      notifyUser(`Added Custom ${spec.pieceType} to your Dream Cart!`);
+      setActiveModal(openCheckoutImmediately ? 'checkout' : 'cart');
+    },
+    [notifyUser],
+  );
 
-  const handleUpdateCartQty = (cartItemId: string, delta: number) => {
+  const handleUpdateCartQty = useCallback((cartItemId: string, delta: number) => {
     setCart((prev) =>
       prev
         .map((item) =>
@@ -198,11 +395,11 @@ function StorefrontApp() {
         )
         .filter((item) => item.quantity > 0),
     );
-  };
+  }, []);
 
-  const handleRemoveCartItem = (cartItemId: string) => {
+  const handleRemoveCartItem = useCallback((cartItemId: string) => {
     setCart((prev) => prev.filter((item) => item.cartItemId !== cartItemId));
-  };
+  }, []);
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const unreadAdminCount = adminToken
@@ -211,92 +408,129 @@ function StorefrontApp() {
     : 0;
 
   return (
-    <div className="min-h-screen relative text-white selection:bg-[#FF2E9A] selection:text-white">
+    <div className="min-h-screen flex flex-col relative text-white selection:bg-[#FF2E9A] selection:text-white">
       <CosmicBackdrop />
 
-      {/* 1. Announcement Bar & 2. Sticky Navbar */}
+      {/* 1. Announcement Bar & 2. Sticky Navbar with Slide-Out Hamburger Menu */}
       <Navbar
         announcementText={settings.announcementText}
         logoUrl={settings.logoUrl}
+        activePage={activePage}
+        selectedCategory={selectedCategory}
         cartCount={cartCount}
         wishlistCount={wishlistIds.length}
         unreadAdminCount={unreadAdminCount}
-        onSelectCategory={setSelectedCategory}
+        onNavigate={handleNavigate}
         onOpenSearch={() => setActiveModal('search')}
         onOpenWishlist={() => setActiveModal('wishlist')}
         onOpenCart={() => setActiveModal('cart')}
         onOpenAdmin={() => setActiveModal('admin')}
       />
 
-      {/* Main Storefront Sections */}
-      <main>
-        {/* 3. Hero & 4. Trust Strip */}
-        <HeroSection
-          logoUrl={settings.logoUrl}
-          onShopCategory={setSelectedCategory}
-        />
+      {/* Main Routed Page View */}
+      <main className="flex-1">
+        {activePage === 'home' && (
+          <>
+            <HeroSection
+              logoUrl={settings.logoUrl}
+              onNavigate={handleNavigate}
+            />
+            <ShopSection
+              products={products}
+              settings={settings}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              onNavigate={handleNavigate}
+              wishlistIds={wishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={handleAddToCart}
+            />
+          </>
+        )}
 
-        {/* 5. Shop / Gallery & 6. Product Detail Modal */}
-        <ShopSection
-          products={products}
-          settings={settings}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          wishlistIds={wishlistIds}
-          onToggleWishlist={handleToggleWishlist}
-          onAddToCart={handleAddToCart}
-        />
+        {activePage === 'about' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <AboutTamSection settings={settings} onNavigate={handleNavigate} />
+          </Suspense>
+        )}
 
-        {/* 7. About Tam (Placeholder Story Box) */}
-        <AboutTamSection settings={settings} />
+        {activePage === 'custom' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <CustomOrderSection
+              onAddCustomToCart={handleAddCustomToCart}
+              onNavigate={handleNavigate}
+            />
+          </Suspense>
+        )}
 
-        {/* 8. Custom Dream Catchers & Sun Catchers Order Builder */}
-        <CustomOrderSection onAddCustomToCart={handleAddCustomToCart} />
+        {activePage === 'contact' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <ContactSection settings={settings} onNavigate={handleNavigate} />
+          </Suspense>
+        )}
 
-        {/* 9. Message Tam / Contact */}
-        <ContactSection settings={settings} />
-
-        {/* 10. Testimonials, 11. Newsletter, 12. Footer */}
+        {/* Testimonials & Newsletter on Home + Full Navigation Footer on Every Page */}
         <TestimonialsNewsletterFooter
           settings={settings}
-          onSelectCategory={setSelectedCategory}
+          showHomeExtras={activePage === 'home'}
+          onNavigate={handleNavigate}
           onOpenAdmin={() => setActiveModal('admin')}
         />
       </main>
 
-      {/* Search, Wishlist, Cart, Checkout & Thank You Overlays */}
-      <CartAndOverlays
-        activeModal={activeModal}
-        onClose={() => setActiveModal('none')}
-        onSetModal={setActiveModal}
-        products={products}
-        settings={settings}
-        cart={cart}
-        wishlistIds={wishlistIds}
-        onToggleWishlist={handleToggleWishlist}
-        onAddToCart={handleAddToCart}
-        onUpdateCartQty={handleUpdateCartQty}
-        onRemoveCartItem={handleRemoveCartItem}
-        onClearCart={() => setCart([])}
-      />
+      {/* Lazy-Loaded Search, Wishlist, Cart, Checkout & Thank You Overlays */}
+      {activeModal !== 'none' && activeModal !== 'admin' && (
+        <Suspense fallback={null}>
+          <CartAndOverlays
+            activeModal={activeModal}
+            onClose={() => setActiveModal('none')}
+            onSetModal={setActiveModal}
+            products={products}
+            settings={settings}
+            cart={cart}
+            wishlistIds={wishlistIds}
+            onToggleWishlist={handleToggleWishlist}
+            onAddToCart={handleAddToCart}
+            onUpdateCartQty={handleUpdateCartQty}
+            onRemoveCartItem={handleRemoveCartItem}
+            onClearCart={() => setCart([])}
+          />
+        </Suspense>
+      )}
 
-      {/* Keypad-Protected Admin Panel */}
-      <AdminPanel
-        isOpen={activeModal === 'admin'}
-        onClose={() => setActiveModal('none')}
-        adminToken={adminToken}
-        onUnlockSuccess={(token) => setAdminToken(token)}
-        onLockAdmin={() => setAdminToken('')}
-        products={products}
-        onProductsChange={setProducts}
-        settings={settings}
-        onSettingsChange={setSettings}
-        orders={orders}
-        onOrdersChange={setOrders}
-        messages={messages}
-        onMessagesChange={setMessages}
-        subscribers={subscribers}
-      />
+      {/* Lazy-Loaded Keypad-Protected Admin Panel */}
+      {activeModal === 'admin' && (
+        <Suspense fallback={null}>
+          <AdminPanel
+            isOpen={activeModal === 'admin'}
+            onClose={() => setActiveModal('none')}
+            adminToken={adminToken}
+            onUnlockSuccess={(token) => setAdminToken(token)}
+            onLockAdmin={() => setAdminToken('')}
+            products={products}
+            onProductsChange={handleProductsChange}
+            settings={settings}
+            onSettingsChange={setSettings}
+            orders={orders}
+            onOrdersChange={setOrders}
+            messages={messages}
+            onMessagesChange={setMessages}
+            subscribers={subscribers}
+          />
+        </Suspense>
+      )}
+
+      {/* Floating Smooth Back-to-Top Button */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Back to top"
+          className="fixed bottom-5 left-5 z-40 w-11 h-11 rounded-full bg-[#0C0524]/92 border-2 border-[#00D4FF]/70 text-[#00D4FF] hover:text-white hover:border-[#FF2E9A] shadow-[0_0_22px_rgba(0,212,255,0.45)] flex items-center justify-center transition-transform hover:-translate-y-1 cursor-pointer"
+        >
+          <ArrowUp className="w-5 h-5" />
+        </button>
+      )}
 
       {/* Floating Cosmic Toast Feedback */}
       {toast && (

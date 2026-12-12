@@ -24,8 +24,13 @@
     font-family: 'Outfit', system-ui, sans-serif;
   }
 
-  .font-celestial {
-    font-family: 'Cinzel Decorative', Georgia, serif;
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #00D4FF;
+    outline-offset: 2px;
   }
 }
 
@@ -50,19 +55,18 @@
   background: linear-gradient(90deg, #FF2E9A 0%, #7B2FFF 32%, #00D4FF 68%, #00FF9D 100%);
 }
 
-/* Dark glass cards with 28px radius & neon gradient border */
+/* Dark glass cards with 28px radius & neon gradient border (zero-blur GPU fast paint) */
 .cosmic-card {
   position: relative;
   border-radius: 28px;
-  background: linear-gradient(155deg, rgba(19, 9, 43, 0.88) 0%, rgba(10, 5, 25, 0.92) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: linear-gradient(155deg, rgba(22, 11, 50, 0.94) 0%, rgba(10, 5, 26, 0.97) 100%);
   border: 1.5px solid rgba(255, 46, 154, 0.35);
   box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.55),
-    0 0 24px rgba(123, 47, 255, 0.22),
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    0 0 20px rgba(123, 47, 255, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+  contain: layout style paint;
 }
 
 .cosmic-card:hover {
@@ -303,3 +307,17 @@
   background: linear-gradient(180deg, #FF2E9A, #7B2FFF, #00D4FF);
   border-radius: 999px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-aurora,
+  .animate-aurora-delayed,
+  .animate-float-logo,
+  .animate-spin-ring,
+  .animate-twinkle {
+    animation: none !important;
+  }
+}
+

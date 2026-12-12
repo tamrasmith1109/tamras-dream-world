@@ -1,9 +1,21 @@
 import React, { useState } from 'react';
-import { Wand2, Sparkles, ShoppingBag, ArrowRight, CheckCircle2 } from 'lucide-react';
-import type { CustomSpec } from '../types';
+import {
+  Wand2,
+  Sparkles,
+  ShoppingBag,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  Mail,
+} from 'lucide-react';
+import type { CustomSpec, PageView, ProductCategory } from '../types';
 
 interface CustomOrderSectionProps {
   onAddCustomToCart: (spec: CustomSpec, openCheckoutImmediately: boolean) => void;
+  onNavigate: (
+    page: PageView,
+    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+  ) => void;
 }
 
 const COLOUR_SUGGESTIONS = [
@@ -19,6 +31,7 @@ const COLOUR_SUGGESTIONS = [
 
 export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
   onAddCustomToCart,
+  onNavigate,
 }) => {
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -79,19 +92,42 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
   return (
     <section
       id="custom-orders"
-      className="relative py-16 sm:py-24 px-4 sm:px-6 lg:px-8"
+      className="relative py-8 sm:py-14 px-4 sm:px-6 lg:px-8"
     >
-      <div className="max-w-5xl mx-auto">
-        {/* Heading */}
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00FF9D]/15 border border-[#00FF9D]/65 text-[#00FF9D] text-xs font-display font-extrabold uppercase tracking-[0.2em]">
-            <Wand2 className="w-3.5 h-3.5 text-[#FF2E9A]" />
-            Bespoke Made-To-Order
-            <Sparkles className="w-3.5 h-3.5 text-[#00D4FF]" />
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Clean Subpage Breadcrumb Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('home', { category: 'all' })}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#00D4FF]" />
+            Back to Shop
+          </button>
+
+          <div className="flex items-center gap-2 text-xs text-[#E9D5FF]/70 font-display uppercase tracking-wider">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="hover:text-[#00D4FF] cursor-pointer"
+            >
+              Home
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="text-[#FF6FB5] font-bold">Custom Orders</span>
           </div>
-          <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl heading-cosmic">
+        </div>
+
+        {/* Heading */}
+        <div className="text-center max-w-3xl mx-auto space-y-4">
+          <div className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#00FF9D]">
+            <Wand2 className="w-3.5 h-3.5 text-[#FF2E9A]" />
+            Bespoke Made-To-Order Studio
+          </div>
+          <h1 className="font-display font-black uppercase text-3xl sm:text-5xl lg:text-6xl heading-cosmic">
             CUSTOM DREAM CATCHERS &amp; SUN CATCHERS
-          </h2>
+          </h1>
           <p className="text-[#E9D5FF] text-base sm:text-lg">
             Tell Tamra your dream colours, crystals, charms, feathers, and vibe. Add your
             custom creation to cart and checkout — Tam will personally reach out to bring
@@ -99,9 +135,42 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
           </p>
         </div>
 
+        {/* 3-Step Custom Order Guide */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            {
+              step: '01. Share Your Vision',
+              desc: 'Pick Dream Catcher or Sun Catcher, choose your colours & size, and describe your dream vibe.',
+              accent: 'text-[#00D4FF]',
+            },
+            {
+              step: '02. Personal Quote From Tam',
+              desc: 'No payment is taken today. Tam reviews your request and replies with timing and pricing.',
+              accent: 'text-[#FF6FB5]',
+            },
+            {
+              step: '03. Handmade & Shipped',
+              desc: 'Once approved, Tam crafts your one-of-a-kind piece by hand and ships it safely worldwide.',
+              accent: 'text-[#00FF9D]',
+            },
+          ].map((item) => (
+            <div
+              key={item.step}
+              className="rounded-2xl bg-[#0D0522]/90 border border-white/12 p-5 space-y-1.5"
+            >
+              <p className={`font-display font-extrabold uppercase text-sm ${item.accent}`}>
+                {item.step}
+              </p>
+              <p className="text-xs sm:text-sm text-[#E9D5FF]/85 leading-relaxed">
+                {item.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+
         {/* Glowing Form Card */}
-        <div className="rounded-[30px] p-[2px] bg-gradient-to-r from-[#00D4FF] via-[#FF2E9A] to-[#00FF9D] shadow-[0_0_55px_rgba(255,46,154,0.28),0_0_45px_rgba(0,212,255,0.22)]">
-          <div className="rounded-[28px] bg-[#0B041F]/95 backdrop-blur-xl p-6 sm:p-10 space-y-7">
+        <div className="rounded-[30px] p-[2px] bg-gradient-to-r from-[#00D4FF] via-[#FF2E9A] to-[#00FF9D] shadow-[0_0_45px_rgba(255,46,154,0.25)]">
+          <div className="rounded-[28px] bg-[#0B041F]/95 p-6 sm:p-10 space-y-7">
             {/* Step 1: Piece Type & Size */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2.5">
@@ -315,6 +384,21 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
               >
                 Order &amp; Checkout Now
                 <ArrowRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-[#E9D5FF]/80">
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#FFD166]" />
+                Have inspiration photos to share first?
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('contact')}
+                className="inline-flex items-center gap-1.5 text-[#00D4FF] hover:text-[#FF6FB5] font-display font-bold uppercase tracking-wider cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Email Tam Directly
               </button>
             </div>
           </div>

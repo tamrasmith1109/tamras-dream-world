@@ -114,6 +114,8 @@ export interface SubscriberRecord {
   createdAt?: { seconds: number; nanoseconds: number } | string;
 }
 
+export type PageView = 'home' | 'about' | 'custom' | 'contact';
+
 export type ActiveModal =
   | 'none'
   | 'search'
