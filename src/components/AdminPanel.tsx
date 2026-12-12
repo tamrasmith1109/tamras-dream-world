@@ -1043,6 +1043,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   New Order!
                                 </span>
                               )}
+                              {ord.paymentMode === 'paypal' &&
+                                ord.paymentStatus === 'paid' && (
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#00FF9D] text-[#070312] text-[11px] font-black uppercase">
+                                    Paid via PayPal ✓
+                                  </span>
+                                )}
                               {ord.hasCustomItems && (
                                 <span className="px-2.5 py-0.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-[11px] font-black uppercase">
                                   Custom Creation
@@ -1062,6 +1068,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <p className="text-xs text-[#E9D5FF]">
                               <strong>Delivery:</strong> {ord.deliveryAddress}
                             </p>
+                            {ord.paypalCaptureId && (
+                              <p className="text-xs text-[#7CF2C0]">
+                                <strong>PayPal Transaction ID:</strong>{' '}
+                                <span className="font-mono text-white">
+                                  {ord.paypalCaptureId}
+                                </span>
+                                {ord.paidAmount
+                                  ? ` • ${ord.paidCurrency || ''} ${ord.paidAmount}`
+                                  : ''}
+                                {ord.paypalPayerEmail
+                                  ? ` (${ord.paypalPayerEmail})`
+                                  : ''}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">

@@ -549,7 +549,7 @@ async function createApp() {
     });
   });
 
-  // Public order creation
+  // Public order creation (with PayPal idempotency & lock)
   app.post('/api/store/orders', async (req: Request, res: Response) => {
     const order = req.body;
     if (
@@ -563,22 +563,565 @@ async function createApp() {
       res.status(400).json({error: 'Invalid order payload.'});
       return;
     }
-    const store = await readStoreData();
-    const record = {
-      ...order,
-      id:
-        typeof order.id === 'string' && order.id.trim()
-          ? order.id.trim().slice(0, 80)
-          : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      status: 'new',
-      isReadByAdmin: false,
-      adminNotes: '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    store.orders = [record, ...store.orders].slice(0, 500);
-    await writeStoreData(store);
+    const record = await withStoreLock(async () => {
+      const store = await readStoreData();
+      const incomingPaypalId =
+        typeof order.paypalOrderId === 'string' && order.paypalOrderId.trim()
+          ? order.paypalOrderId.trim()
+          : '';
+      if (incomingPaypalId) {
+        const existing = store.orders.find(
+          (o) => String(o.paypalOrderId || '') === incomingPaypalId,
+        );
+        if (existing) return existing;
+      }
+      const created = {
+        ...order,
+        id:
+          typeof order.id === 'string' && order.id.trim()
+            ? order.id.trim().slice(0, 80)
+            : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        status: 'new',
+        isReadByAdmin: false,
+        adminNotes: '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      store.orders = [created, ...store.orders].slice(0, 500);
+      await writeStoreData(store);
+      return created;
+    });
     res.status(201).json({order: record});
+  });
+
+  // =========================================================================
+  // PAYPAL AUTOMATIC END-TO-END CHECKOUT (Orders API v2 — Server-Side Secrets)
+  // =========================================================================
+  const PAYPAL_ALLOWED_CURRENCIES = new Set([
+    'NZD',
+    'AUD',
+    'USD',
+    'GBP',
+    'EUR',
+    'CAD',
+  ]);
+  const PAYPAL_ORDER_ID_REGEX = /^[A-Z0-9_-]{8,40}$/i;
+
+  const resolvePayPalCurrency = (
+    symbolOrCode?: string,
+    settingsSymbol?: string,
+  ): string => {
+    const candidates = [
+      symbolOrCode,
+      settingsSymbol,
+      process.env.PAYPAL_CURRENCY,
+    ];
+    for (const raw of candidates) {
+      const c = String(raw || '').trim().toUpperCase();
+      if (!c) continue;
+      if (PAYPAL_ALLOWED_CURRENCIES.has(c)) return c;
+      if (c === 'NZ$') return 'NZD';
+      if (c === 'A$' || c === 'AU$') return 'AUD';
+      if (c === '£') return 'GBP';
+      if (c === '€') return 'EUR';
+    }
+    return 'NZD';
+  };
+
+  const getPayPalEnv = () => {
+    const clientId = (process.env.PAYPAL_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.PAYPAL_CLIENT_SECRET || '').trim();
+    const mode: 'sandbox' | 'live' =
+      (process.env.PAYPAL_MODE || '').trim().toLowerCase() === 'live'
+        ? 'live'
+        : 'sandbox';
+    const baseUrl =
+      mode === 'live'
+        ? 'https://api-m.paypal.com'
+        : 'https://api-m.sandbox.paypal.com';
+    return {
+      configured: Boolean(clientId && clientSecret),
+      clientId,
+      clientSecret,
+      mode,
+      baseUrl,
+    };
+  };
+
+  let cachedPayPalToken: {token: string; expiresAt: number; mode: string} | null =
+    null;
+
+  const getPayPalAccessToken = async (): Promise<{
+    token: string;
+    baseUrl: string;
+    mode: 'sandbox' | 'live';
+  }> => {
+    const cfg = getPayPalEnv();
+    if (!cfg.configured) {
+      throw new Error(
+        'PayPal credentials are not configured yet. Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to server secrets.',
+      );
+    }
+    const now = Date.now();
+    if (
+      cachedPayPalToken &&
+      cachedPayPalToken.mode === cfg.mode &&
+      cachedPayPalToken.expiresAt > now
+    ) {
+      return {
+        token: cachedPayPalToken.token,
+        baseUrl: cfg.baseUrl,
+        mode: cfg.mode,
+      };
+    }
+
+    const basic = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString(
+      'base64',
+    );
+    const tokenRes = await fetch(`${cfg.baseUrl}/v1/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+      signal: AbortSignal.timeout(15000),
+    });
+    const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+      access_token?: string;
+      expires_in?: number;
+      error_description?: string;
+    };
+    if (!tokenRes.ok || !tokenJson.access_token) {
+      throw new Error(
+        tokenJson.error_description || 'Unable to authenticate with PayPal.',
+      );
+    }
+    const ttlMs = Math.max(60, (tokenJson.expires_in || 300) - 60) * 1000;
+    cachedPayPalToken = {
+      token: tokenJson.access_token,
+      expiresAt: now + ttlMs,
+      mode: cfg.mode,
+    };
+    return {token: tokenJson.access_token, baseUrl: cfg.baseUrl, mode: cfg.mode};
+  };
+
+  const parsePriceCents = (raw: unknown): number | null => {
+    const cleaned = String(raw ?? '')
+      .replace(/^(NZ\$|AU\$|A\$|US\$|NZD|AUD|USD|\$|£|€)\s*/i, '')
+      .replace(/,/g, '')
+      .trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+    const num = Number(cleaned);
+    if (!Number.isFinite(num) || num <= 0 || num > 25000) return null;
+    return Math.round(num * 100);
+  };
+
+  interface PendingPayPalCheckout {
+    orderNumber: string;
+    customerName: string;
+    customerEmail: string;
+    customerPhone: string;
+    deliveryAddress: string;
+    notes: string;
+    totalStr: string;
+    currencyCode: string;
+    currencySymbol: string;
+    items: Array<Record<string, unknown>>;
+    createdAtMs: number;
+  }
+
+  const pendingPayPalCheckouts = new Map<string, PendingPayPalCheckout>();
+
+  const prunePendingPayPal = () => {
+    const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+    for (const [key, entry] of pendingPayPalCheckouts.entries()) {
+      if (entry.createdAtMs < cutoff) pendingPayPalCheckouts.delete(key);
+    }
+  };
+
+  // Public PayPal configuration (returns public clientId + mode only; NEVER clientSecret)
+  app.get('/api/paypal/config', async (_req: Request, res: Response) => {
+    const cfg = getPayPalEnv();
+    const store = await readStoreData();
+    const settingsSymbol =
+      store.settings && typeof store.settings.currencySymbol === 'string'
+        ? store.settings.currencySymbol
+        : undefined;
+    const currencyCode = resolvePayPalCurrency(undefined, settingsSymbol);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      configured: cfg.configured,
+      clientId: cfg.configured ? cfg.clientId : '',
+      mode: cfg.mode,
+      currencyCode,
+    });
+  });
+
+  // Step 1 of Automatic PayPal Flow: Create PayPal Order with server-verified pricing
+  app.post('/api/paypal/create-order', async (req: Request, res: Response) => {
+    try {
+      prunePendingPayPal();
+      const body = req.body || {};
+      const customerName = String(body.customerName || '').trim().slice(0, 120);
+      const customerEmail = String(body.customerEmail || '').trim().slice(0, 160);
+      const customerPhone = String(body.customerPhone || '').trim().slice(0, 40);
+      const deliveryAddress = String(body.deliveryAddress || '')
+        .trim()
+        .slice(0, 400);
+      const notes = String(body.notes || '').trim().slice(0, 2000);
+
+      if (
+        !customerName ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail) ||
+        !deliveryAddress
+      ) {
+        res.status(400).json({
+          error: 'Please enter your name, valid email address, and delivery address.',
+        });
+        return;
+      }
+
+      if (!Array.isArray(body.items) || body.items.length === 0) {
+        res.status(400).json({error: 'Your cart is empty.'});
+        return;
+      }
+
+      const store = await readStoreData();
+      const serverProductMap = new Map<string, Record<string, unknown>>();
+      if (Array.isArray(store.products)) {
+        for (const p of store.products) {
+          if (p && typeof p === 'object' && 'id' in p) {
+            serverProductMap.set(
+              String((p as {id: unknown}).id),
+              p as Record<string, unknown>,
+            );
+          }
+        }
+      }
+
+      const settingsSymbol =
+        store.settings && typeof store.settings.currencySymbol === 'string'
+          ? store.settings.currencySymbol
+          : '$';
+      const currencyCode = resolvePayPalCurrency(
+        typeof body.currencyCode === 'string' ? body.currencyCode : undefined,
+        settingsSymbol,
+      );
+
+      let totalCents = 0;
+      const paypalLineItems: Array<{
+        name: string;
+        quantity: string;
+        unit_amount: {currency_code: string; value: string};
+        category: string;
+      }> = [];
+      const orderItemsRecord: Array<Record<string, unknown>> = [];
+
+      for (const raw of body.items.slice(0, 25)) {
+        if (!raw || typeof raw !== 'object') continue;
+        if (raw.isCustom) {
+          res.status(400).json({
+            error:
+              'Custom pieces require a quote from Tam first. Please choose "Arrange Payment With Tam".',
+          });
+          return;
+        }
+        const productId =
+          typeof raw.productId === 'string' ? raw.productId.trim() : '';
+        const serverProd = productId ? serverProductMap.get(productId) : undefined;
+        // Authoritative price: always prefer persisted server product price when present
+        const authoritativeRawPrice =
+          serverProd && String(serverProd.price || '').trim()
+            ? serverProd.price
+            : raw.price;
+
+        const unitCents = parsePriceCents(authoritativeRawPrice);
+        if (!unitCents) {
+          res.status(400).json({
+            error:
+              'One or more items do not have a confirmed price yet. Please use "Arrange Payment With Tam".',
+          });
+          return;
+        }
+
+        const qty = Math.max(1, Math.min(20, Math.floor(Number(raw.quantity) || 1)));
+        totalCents += unitCents * qty;
+        const unitStr = (unitCents / 100).toFixed(2);
+        const itemName = String(serverProd?.name || raw.name || 'Handmade Piece')
+          .trim()
+          .slice(0, 120);
+
+        paypalLineItems.push({
+          name: itemName,
+          quantity: String(qty),
+          unit_amount: {currency_code: currencyCode, value: unitStr},
+          category: 'PHYSICAL_GOODS',
+        });
+
+        orderItemsRecord.push({
+          name: itemName,
+          category: String(serverProd?.category || raw.category || 'dream_catcher'),
+          colours: String(serverProd?.colours || raw.colours || '').slice(0, 160),
+          size: String(serverProd?.size || raw.size || '').slice(0, 80),
+          price: `${settingsSymbol}${unitStr}`,
+          quantity: qty,
+          isCustom: false,
+          customDescription: '',
+          budgetOrDate: '',
+        });
+      }
+
+      if (totalCents <= 0 || paypalLineItems.length === 0) {
+        res.status(400).json({error: 'Unable to calculate a valid order total.'});
+        return;
+      }
+
+      const totalStr = (totalCents / 100).toFixed(2);
+      const orderNumber = `TDW-${new Date().getFullYear()}-${Math.floor(
+        1000 + Math.random() * 9000,
+      )}`;
+
+      const {token, baseUrl} = await getPayPalAccessToken();
+      const ppRes = await fetch(`${baseUrl}/v2/checkout/orders`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          intent: 'CAPTURE',
+          purchase_units: [
+            {
+              reference_id: orderNumber,
+              custom_id: orderNumber,
+              description: `Tam's Dream World Order ${orderNumber}`,
+              amount: {
+                currency_code: currencyCode,
+                value: totalStr,
+                breakdown: {
+                  item_total: {currency_code: currencyCode, value: totalStr},
+                },
+              },
+              items: paypalLineItems,
+            },
+          ],
+          application_context: {
+            brand_name: "Tam's Dream World",
+            shipping_preference: 'NO_SHIPPING',
+            user_action: 'PAY_NOW',
+          },
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+
+      const ppJson = (await ppRes.json().catch(() => ({}))) as {
+        id?: string;
+        message?: string;
+        details?: Array<{description?: string}>;
+      };
+      if (!ppRes.ok || !ppJson.id) {
+        res.status(502).json({
+          error:
+            ppJson.details?.[0]?.description ||
+            ppJson.message ||
+            'PayPal could not create the payment session.',
+        });
+        return;
+      }
+
+      pendingPayPalCheckouts.set(ppJson.id, {
+        orderNumber,
+        customerName,
+        customerEmail,
+        customerPhone,
+        deliveryAddress,
+        notes,
+        totalStr,
+        currencyCode,
+        currencySymbol: settingsSymbol,
+        items: orderItemsRecord,
+        createdAtMs: Date.now(),
+      });
+
+      res.json({
+        ok: true,
+        paypalOrderId: ppJson.id,
+        orderNumber,
+        totalAmount: totalStr,
+        currencyCode,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to initialize PayPal checkout.';
+      const status = msg.includes('not configured') ? 503 : 500;
+      res.status(status).json({error: msg});
+    }
+  });
+
+  // Step 2 of Automatic PayPal Flow: Capture approved PayPal order & record Paid order
+  app.post('/api/paypal/capture-order', async (req: Request, res: Response) => {
+    try {
+      const paypalOrderId = String(req.body?.paypalOrderId || '').trim();
+      if (!PAYPAL_ORDER_ID_REGEX.test(paypalOrderId)) {
+        res.status(400).json({error: 'Valid PayPal Order ID is required.'});
+        return;
+      }
+
+      // Idempotency check: if already captured & stored, return existing paid order
+      const existingStore = await readStoreData();
+      const alreadyCaptured = existingStore.orders.find(
+        (o) => String(o.paypalOrderId || '') === paypalOrderId,
+      );
+      if (alreadyCaptured) {
+        res.json({
+          ok: true,
+          status: 'COMPLETED',
+          order: alreadyCaptured,
+          orderNumber: String(alreadyCaptured.orderNumber || ''),
+          paypalOrderId,
+          captureId: String(alreadyCaptured.paypalCaptureId || paypalOrderId),
+          payerEmail: String(alreadyCaptured.paypalPayerEmail || ''),
+          amount: String(alreadyCaptured.paidAmount || ''),
+          currencyCode: String(alreadyCaptured.paidCurrency || 'NZD'),
+          paidAt: String(alreadyCaptured.paidAt || ''),
+        });
+        return;
+      }
+
+      const {token, baseUrl} = await getPayPalAccessToken();
+      const capRes = await fetch(
+        `${baseUrl}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          signal: AbortSignal.timeout(20000),
+        },
+      );
+
+      const capJson = (await capRes.json().catch(() => ({}))) as {
+        id?: string;
+        status?: string;
+        message?: string;
+        details?: Array<{description?: string}>;
+        payer?: {email_address?: string};
+        purchase_units?: Array<{
+          reference_id?: string;
+          custom_id?: string;
+          payments?: {
+            captures?: Array<{
+              id?: string;
+              status?: string;
+              amount?: {value?: string; currency_code?: string};
+            }>;
+          };
+        }>;
+      };
+
+      if (!capRes.ok || capJson.status !== 'COMPLETED') {
+        res.status(402).json({
+          error:
+            capJson.details?.[0]?.description ||
+            capJson.message ||
+            `PayPal payment was not completed (status: ${capJson.status || 'unknown'}).`,
+        });
+        return;
+      }
+
+      const unit = capJson.purchase_units?.[0];
+      const capture = unit?.payments?.captures?.[0];
+      const captureId = capture?.id || capJson.id || paypalOrderId;
+      const pending = pendingPayPalCheckouts.get(paypalOrderId);
+
+      const capturedAmount = capture?.amount?.value || pending?.totalStr || '';
+      const capturedCurrency =
+        capture?.amount?.currency_code || pending?.currencyCode || 'NZD';
+
+      if (pending && capturedAmount && capturedAmount !== pending.totalStr) {
+        res.status(409).json({
+          error:
+            'Captured PayPal amount did not match the order total. Please contact Tamra with your PayPal receipt.',
+        });
+        return;
+      }
+
+      const orderNumber =
+        pending?.orderNumber ||
+        unit?.custom_id ||
+        unit?.reference_id ||
+        `TDW-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const payerEmail = capJson.payer?.email_address || '';
+      const paidAt = new Date().toISOString();
+
+      const savedOrder = await withStoreLock(async () => {
+        const store = await readStoreData();
+        const duplicate = store.orders.find(
+          (o) => String(o.paypalOrderId || '') === paypalOrderId,
+        );
+        if (duplicate) return duplicate;
+
+        const record = {
+          id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          orderNumber,
+          customerName:
+            pending?.customerName ||
+            String(req.body?.customerName || 'PayPal Customer').trim().slice(0, 120),
+          customerEmail:
+            pending?.customerEmail ||
+            String(req.body?.customerEmail || payerEmail).trim().slice(0, 160),
+          customerPhone:
+            pending?.customerPhone ||
+            String(req.body?.customerPhone || '').trim().slice(0, 40),
+          deliveryAddress:
+            pending?.deliveryAddress ||
+            String(req.body?.deliveryAddress || '').trim().slice(0, 400),
+          notes:
+            pending?.notes || String(req.body?.notes || '').trim().slice(0, 2000),
+          hasCustomItems: false,
+          paymentMode: 'paypal',
+          paymentStatus: 'paid',
+          paypalOrderId,
+          paypalCaptureId: captureId,
+          paypalPayerEmail: payerEmail,
+          paidAmount: capturedAmount,
+          paidCurrency: capturedCurrency,
+          paidAt,
+          totalDisplay: `${capturedCurrency} ${capturedAmount} (Paid via PayPal)`,
+          items: pending?.items || [],
+          status: 'new',
+          isReadByAdmin: false,
+          adminNotes: `PayPal payment captured automatically (Transaction ID: ${captureId}).`,
+          createdAt: paidAt,
+          updatedAt: paidAt,
+        };
+        store.orders = [record, ...store.orders].slice(0, 500);
+        await writeStoreData(store);
+        return record;
+      });
+
+      pendingPayPalCheckouts.delete(paypalOrderId);
+
+      res.json({
+        ok: true,
+        status: 'COMPLETED',
+        order: savedOrder,
+        orderNumber,
+        paypalOrderId,
+        captureId,
+        payerEmail,
+        amount: capturedAmount,
+        currencyCode: capturedCurrency,
+        paidAt,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to capture PayPal payment.';
+      const status = msg.includes('not configured') ? 503 : 500;
+      res.status(status).json({error: msg});
+    }
   });
 
   // Public message creation

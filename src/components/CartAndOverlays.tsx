@@ -13,19 +13,44 @@ import {
   Sparkles,
   Wand2,
   ShieldCheck,
+  CreditCard,
+  Check,
+  Lock,
 } from 'lucide-react';
-import { sendTamEmailNotification, submitOrder } from '../utils/storeApi';
+import {
+  fetchPayPalConfig,
+  sendTamEmailNotification,
+  submitOrder,
+} from '../utils/storeApi';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
+import {
+  PayPalCheckoutButtons,
+  type PayPalCapturedResult,
+} from './PayPalCheckoutButtons';
 import type {
   ActiveModal,
   CartItem,
   OrderItemRecord,
   PageView,
+  PayPalConfigResponse,
   Product,
   ProductCategory,
   StoreSettings,
 } from '../types';
+
+function resolveCheckoutCurrencyCode(
+  currencySymbol: string,
+  serverDefault: string,
+): string {
+  const sym = (currencySymbol || '').trim().toUpperCase();
+  if (sym === 'NZ$') return 'NZD';
+  if (sym === 'A$' || sym === 'AU$') return 'AUD';
+  if (sym === '£') return 'GBP';
+  if (sym === '€') return 'EUR';
+  if (['NZD', 'AUD', 'USD', 'GBP', 'EUR', 'CAD'].includes(sym)) return sym;
+  return serverDefault || 'NZD';
+}
 
 interface CompletedOrderSummary {
   orderNumber: string;
@@ -36,6 +61,8 @@ interface CompletedOrderSummary {
   itemCount: number;
   hasCustomItems: boolean;
   emailNote: string;
+  isPaidViaPayPal?: boolean;
+  paypalCaptureId?: string;
 }
 
 interface CartAndOverlaysProps {
@@ -82,6 +109,31 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   const [checkoutError, setCheckoutError] = useState('');
   const [completedOrder, setCompletedOrder] =
     useState<CompletedOrderSummary | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<
+    'paypal' | 'arrange_with_tam'
+  >('paypal');
+  const [paypalConfig, setPaypalConfig] = useState<PayPalConfigResponse | null>(
+    null,
+  );
+  const [loadingPayPalConfig, setLoadingPayPalConfig] = useState(false);
+
+  // Load live PayPal merchant configuration whenever checkout opens
+  useEffect(() => {
+    if (activeModal !== 'checkout') return;
+    let active = true;
+    setLoadingPayPalConfig(true);
+    fetchPayPalConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setPaypalConfig(cfg);
+      })
+      .finally(() => {
+        if (active) setLoadingPayPalConfig(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeModal]);
 
   // Pre-fill checkout fields if the shopper already typed them in Custom Order
   useEffect(() => {
@@ -165,6 +217,145 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   };
 
   const totalInfo = computeCartTotal();
+  const canUsePayPal = !totalInfo.isArrangeMode && cart.length > 0;
+  const activePaymentMethod = canUsePayPal
+    ? selectedPaymentMethod
+    : 'arrange_with_tam';
+  const checkoutCurrencyCode = resolveCheckoutCurrencyCode(
+    settings.currencySymbol || '$',
+    paypalConfig?.currencyCode || 'NZD',
+  );
+
+  const validateCustomerFields = (): boolean => {
+    setCheckoutError('');
+    if (cart.length === 0) {
+      setCheckoutError('Your cart is empty.');
+      return false;
+    }
+    if (!customerName.trim() || !customerEmail.trim() || !deliveryAddress.trim()) {
+      setCheckoutError(
+        'Please enter your full name, email address, and delivery address before paying.',
+      );
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
+      setCheckoutError('Please enter a valid email address so Tam can send your receipt.');
+      return false;
+    }
+    return true;
+  };
+
+  // Automatic completion handler after PayPal captures payment end to end
+  const handlePayPalPaymentCaptured = async (result: PayPalCapturedResult) => {
+    const orderNumber =
+      result.orderNumber ||
+      `TDW-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const itemsPayload: OrderItemRecord[] = cart.slice(0, 25).map((item) => ({
+      name: item.name.slice(0, 120),
+      category: item.category,
+      colours: item.colours.slice(0, 160),
+      size: item.size.slice(0, 80),
+      price: formatProductPrice(item.price, settings).label,
+      quantity: item.quantity,
+      isCustom: false,
+      customDescription: '',
+      budgetOrDate: '',
+    }));
+
+    const paidTotalDisplay = result.amount
+      ? `${result.currencyCode} ${result.amount} (Paid via PayPal)`
+      : `${totalInfo.label} (Paid via PayPal)`;
+
+    // Save to local & backend orders (idempotent by paypalOrderId on backend)
+    await submitOrder({
+      id: orderId,
+      orderNumber,
+      customerName: customerName.trim().slice(0, 120),
+      customerEmail: customerEmail.trim().slice(0, 160),
+      customerPhone: customerPhone.trim().slice(0, 40),
+      deliveryAddress: deliveryAddress.trim().slice(0, 400),
+      notes: orderNotes.trim().slice(0, 2000),
+      hasCustomItems: false,
+      paymentMode: 'paypal',
+      paymentStatus: 'paid',
+      paypalOrderId: result.paypalOrderId,
+      paypalCaptureId: result.captureId,
+      paypalPayerEmail: result.payerEmail,
+      paidAmount: result.amount,
+      paidCurrency: result.currencyCode,
+      paidAt: result.paidAt,
+      totalDisplay: paidTotalDisplay.slice(0, 80),
+      items: itemsPayload,
+      status: 'new',
+      isReadByAdmin: false,
+      adminNotes: `PayPal payment captured automatically (Transaction ID: ${result.captureId}).`,
+    });
+
+    const itemLines = itemsPayload
+      .map(
+        (it, idx) =>
+          `${idx + 1}. ${it.name} x${it.quantity} (${it.price})\n   Colours: ${it.colours} | Size: ${it.size}`,
+      )
+      .join('\n\n');
+
+    const summaryText = [
+      `PAID ORDER RECEIVED VIA PAYPAL — ${orderNumber}`,
+      `==========================================`,
+      `PAYMENT STATUS: PAID AUTOMATICALLY VIA PAYPAL`,
+      `PayPal Transaction ID: ${result.captureId}`,
+      `PayPal Order ID: ${result.paypalOrderId}`,
+      `Amount Captured: ${result.currencyCode} ${result.amount}`,
+      result.payerEmail ? `PayPal Payer Email: ${result.payerEmail}` : '',
+      ``,
+      `Customer: ${customerName.trim()}`,
+      `Email: ${customerEmail.trim()}`,
+      `Phone: ${customerPhone.trim() || 'Not provided'}`,
+      `Delivery Address: ${deliveryAddress.trim()}`,
+      ``,
+      `ITEMS ORDERED:`,
+      itemLines,
+      orderNotes.trim() ? `\nExtra Order Notes:\n${orderNotes.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    let emailNote =
+      'Your PayPal payment was captured automatically and your paid order is confirmed for Tamra!';
+    const notifyResult = await sendTamEmailNotification({
+      type: 'order',
+      toEmail: settings.tamEmail?.trim() || '',
+      replyTo: customerEmail.trim(),
+      subject: `✦ PAID PAYPAL ORDER ${orderNumber} (${result.currencyCode} ${result.amount}) — Tam's Dream World`,
+      summaryText,
+    });
+    if (notifyResult.delivered) {
+      emailNote =
+        'Payment confirmed automatically via PayPal! Tamra has been emailed your paid order receipt and will prepare your shipment.';
+    }
+
+    const totalItems = cart.reduce((acc, i) => acc + i.quantity, 0);
+    setCompletedOrder({
+      orderNumber,
+      customerName: customerName.trim(),
+      customerEmail: customerEmail.trim(),
+      deliveryAddress: deliveryAddress.trim(),
+      totalDisplay: paidTotalDisplay,
+      itemCount: totalItems,
+      hasCustomItems: false,
+      emailNote,
+      isPaidViaPayPal: true,
+      paypalCaptureId: result.captureId,
+    });
+
+    onClearCart();
+    setCustomerName('');
+    setCustomerEmail('');
+    setCustomerPhone('');
+    setDeliveryAddress('');
+    setOrderNotes('');
+    onSetModal('thank_you');
+  };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -854,21 +1045,97 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 />
               </div>
 
-              {/* Payment Mode Box */}
-              <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/60 p-4 space-y-1.5">
-                <div className="flex items-center gap-2 text-[#00FF9D] font-display font-extrabold uppercase text-xs tracking-wider">
-                  <ShieldCheck className="w-4 h-4" />
-                  Payment Method
+              {/* Payment Method Selector */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-wider text-[#00FF9D]">
+                    <ShieldCheck className="w-4 h-4" />
+                    Choose Payment Method
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#7CF2C0]">
+                    <Lock className="w-3 h-3" />
+                    Secure Checkout
+                  </span>
                 </div>
-                <p className="text-sm text-white font-semibold">
-                  {totalInfo.isArrangeMode
-                    ? 'Place Order — Tam will contact you to arrange payment'
-                    : `Confirmed Total: ${totalInfo.label} — Tam will send your payment link & shipping confirmation`}
-                </p>
-                <p className="text-xs text-[#E9D5FF]/80">
-                  No card is charged today. Once you place your order, Tam receives every
-                  detail immediately and follows up personally.
-                </p>
+
+                {canUsePayPal ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Option 1: Automatic PayPal Checkout */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPaymentMethod('paypal');
+                        setCheckoutError('');
+                      }}
+                      aria-pressed={activePaymentMethod === 'paypal'}
+                      className={`text-left rounded-2xl p-4 border-2 transition-all cursor-pointer space-y-1.5 ${
+                        activePaymentMethod === 'paypal'
+                          ? 'bg-[#0070BA]/20 border-[#00D4FF] shadow-[0_0_24px_rgba(0,212,255,0.28)]'
+                          : 'bg-white/5 border-white/15 hover:border-white/35'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-display font-black text-sm text-white">
+                          <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
+                            PayPal
+                          </span>
+                          Automatic Pay
+                        </span>
+                        {activePaymentMethod === 'paypal' && (
+                          <span className="w-5 h-5 rounded-full bg-[#00FF9D] text-[#070312] flex items-center justify-center shrink-0">
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#E9D5FF]/85 leading-relaxed">
+                        Pay instantly with PayPal or Debit/Credit Card. Payment captures
+                        automatically with an instant receipt.
+                      </p>
+                    </button>
+
+                    {/* Option 2: Arrange Payment Directly With Tam */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPaymentMethod('arrange_with_tam');
+                        setCheckoutError('');
+                      }}
+                      aria-pressed={activePaymentMethod === 'arrange_with_tam'}
+                      className={`text-left rounded-2xl p-4 border-2 transition-all cursor-pointer space-y-1.5 ${
+                        activePaymentMethod === 'arrange_with_tam'
+                          ? 'bg-[#00FF9D]/15 border-[#00FF9D] shadow-[0_0_22px_rgba(0,255,157,0.22)]'
+                          : 'bg-white/5 border-white/15 hover:border-white/35'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-display font-black text-sm text-white">
+                          <CreditCard className="w-4 h-4 text-[#00FF9D]" />
+                          Arrange With Tam
+                        </span>
+                        {activePaymentMethod === 'arrange_with_tam' && (
+                          <span className="w-5 h-5 rounded-full bg-[#00FF9D] text-[#070312] flex items-center justify-center shrink-0">
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#E9D5FF]/85 leading-relaxed">
+                        Submit your order now with no card charged today. Tam will email
+                        you to confirm payment &amp; shipping.
+                      </p>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/60 p-4 space-y-1.5">
+                    <p className="text-sm text-white font-semibold">
+                      Place Order — Tam will contact you with your custom quote &amp; PayPal link
+                    </p>
+                    <p className="text-xs text-[#E9D5FF]/80">
+                      Automatic PayPal checkout is available for priced catalogue items.
+                      For custom creations or &ldquo;Price Coming Soon&rdquo; pieces, Tam
+                      reviews your request and sends your exact total first.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {checkoutError && (
@@ -918,21 +1185,68 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               <div className="space-y-4 pt-3 border-t border-white/10">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
-                    Order Total
+                    Order Total ({checkoutCurrencyCode})
                   </span>
-                  <span className="font-display font-black text-xl text-[#FFD166]">
+                  <span className="font-display font-black text-xl text-[#FFD166] tabular-nums">
                     {totalInfo.label}
                   </span>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={placingOrder}
-                  className="btn-neon-primary w-full text-sm disabled:opacity-60"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  {placingOrder ? 'Sending Order To Tam...' : 'Place Order Now'}
-                </button>
+                {activePaymentMethod === 'paypal' && canUsePayPal ? (
+                  loadingPayPalConfig ? (
+                    <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/40 p-4 text-center text-xs text-[#E9D5FF]">
+                      Connecting to PayPal Checkout...
+                    </div>
+                  ) : paypalConfig?.configured && paypalConfig.clientId ? (
+                    <PayPalCheckoutButtons
+                      clientId={paypalConfig.clientId}
+                      currencyCode={checkoutCurrencyCode}
+                      mode={paypalConfig.mode}
+                      cart={cart}
+                      customerName={customerName}
+                      customerEmail={customerEmail}
+                      customerPhone={customerPhone}
+                      deliveryAddress={deliveryAddress}
+                      orderNotes={orderNotes}
+                      onValidateBeforePay={validateCustomerFields}
+                      onError={setCheckoutError}
+                      onPaymentCaptured={handlePayPalPaymentCaptured}
+                    />
+                  ) : (
+                    <div className="rounded-2xl bg-[#003087]/25 border border-[#00D4FF]/55 p-4 space-y-3 text-left">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs">
+                          PayPal
+                        </span>
+                        <span className="text-xs font-display font-extrabold uppercase tracking-wider text-white">
+                          PayPal Ready — Keys Needed
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#E9D5FF] leading-relaxed">
+                        Automatic PayPal Smart Buttons activate immediately once{' '}
+                        <strong className="text-[#00D4FF]">PAYPAL_CLIENT_ID</strong> and{' '}
+                        <strong className="text-[#00D4FF]">PAYPAL_CLIENT_SECRET</strong>{' '}
+                        are added in Environment Secrets.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaymentMethod('arrange_with_tam')}
+                        className="btn-neon-outline w-full text-xs min-h-[42px]"
+                      >
+                        Switch to Arrange Payment With Tam
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={placingOrder}
+                    className="btn-neon-primary w-full text-sm disabled:opacity-60"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {placingOrder ? 'Sending Order To Tam...' : 'Place Order Now'}
+                  </button>
+                )}
               </div>
             </div>
           </form>
@@ -958,7 +1272,9 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             <BrandLogo logoUrl={settings.logoUrl} size="small" />
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-xs font-display font-black uppercase tracking-widest">
               <CheckCircle2 className="w-4 h-4" />
-              Order Confirmed
+              {completedOrder.isPaidViaPayPal
+                ? 'Paid via PayPal — Order Confirmed'
+                : 'Order Confirmed'}
             </div>
           </div>
 
@@ -977,6 +1293,14 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 {completedOrder.orderNumber}
               </span>
             </div>
+            {completedOrder.paypalCaptureId && (
+              <div className="flex justify-between gap-2">
+                <span className="text-[#E9D5FF]/75">PayPal Transaction ID:</span>
+                <span className="font-mono font-bold text-[#00D4FF] text-xs sm:text-sm">
+                  {completedOrder.paypalCaptureId}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between gap-2">
               <span className="text-[#E9D5FF]/75">Items:</span>
               <span className="font-bold text-white">

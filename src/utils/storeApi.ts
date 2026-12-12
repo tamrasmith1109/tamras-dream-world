@@ -7,6 +7,7 @@ import type {
   MessageRecord,
   OrderRecord,
   OrderStatus,
+  PayPalConfigResponse,
   Product,
   StoreSettings,
   SubscriberRecord,
@@ -797,3 +798,130 @@ export async function sendTamEmailNotification(payload: {
 
   return { delivered: false };
 }
+
+// =========================================================================
+// PAYPAL CHECKOUT CLIENT HELPERS (Calls server-side /api/paypal/* routes)
+// =========================================================================
+
+export async function fetchPayPalConfig(): Promise<PayPalConfigResponse> {
+  const res = await fetchJsonSafe('/api/paypal/config');
+  if (res.ok && res.data && typeof res.data.configured === 'boolean') {
+    return {
+      configured: Boolean(res.data.configured),
+      clientId: typeof res.data.clientId === 'string' ? res.data.clientId : '',
+      mode: res.data.mode === 'live' ? 'live' : 'sandbox',
+      currencyCode:
+        typeof res.data.currencyCode === 'string' && res.data.currencyCode
+          ? res.data.currencyCode
+          : 'NZD',
+    };
+  }
+  return {
+    configured: false,
+    clientId: '',
+    mode: 'sandbox',
+    currencyCode: 'NZD',
+  };
+}
+
+export async function createPayPalOrder(payload: {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  notes: string;
+  currencyCode: string;
+  items: Array<{
+    productId?: string;
+    name: string;
+    category: string;
+    colours: string;
+    size: string;
+    price: string;
+    quantity: number;
+    isCustom: boolean;
+  }>;
+}): Promise<{
+  ok: boolean;
+  paypalOrderId: string;
+  orderNumber: string;
+  totalAmount: string;
+  currencyCode: string;
+  error?: string;
+}> {
+  const res = await fetchJsonSafe('/api/paypal/create-order', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok && res.data && typeof res.data.paypalOrderId === 'string') {
+    return {
+      ok: true,
+      paypalOrderId: res.data.paypalOrderId,
+      orderNumber: String(res.data.orderNumber || ''),
+      totalAmount: String(res.data.totalAmount || ''),
+      currencyCode: String(res.data.currencyCode || payload.currencyCode),
+    };
+  }
+  return {
+    ok: false,
+    paypalOrderId: '',
+    orderNumber: '',
+    totalAmount: '',
+    currencyCode: payload.currencyCode,
+    error:
+      (res.data && typeof res.data.error === 'string' && res.data.error) ||
+      'Unable to initialize PayPal checkout.',
+  };
+}
+
+export async function capturePayPalOrder(payload: {
+  paypalOrderId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  notes: string;
+}): Promise<{
+  ok: boolean;
+  orderNumber: string;
+  paypalOrderId: string;
+  captureId: string;
+  payerEmail: string;
+  amount: string;
+  currencyCode: string;
+  paidAt: string;
+  error?: string;
+}> {
+  const res = await fetchJsonSafe('/api/paypal/capture-order', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok && res.data && res.data.ok) {
+    return {
+      ok: true,
+      orderNumber: String(res.data.orderNumber || ''),
+      paypalOrderId: String(res.data.paypalOrderId || payload.paypalOrderId),
+      captureId: String(res.data.captureId || ''),
+      payerEmail: String(res.data.payerEmail || ''),
+      amount: String(res.data.amount || ''),
+      currencyCode: String(res.data.currencyCode || 'NZD'),
+      paidAt: String(res.data.paidAt || new Date().toISOString()),
+    };
+  }
+  return {
+    ok: false,
+    orderNumber: '',
+    paypalOrderId: payload.paypalOrderId,
+    captureId: '',
+    payerEmail: '',
+    amount: '',
+    currencyCode: 'NZD',
+    paidAt: '',
+    error:
+      (res.data && typeof res.data.error === 'string' && res.data.error) ||
+      'PayPal payment could not be captured.',
+  };
+}
+

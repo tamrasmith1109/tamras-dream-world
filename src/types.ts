@@ -78,6 +78,13 @@ export interface OrderItemRecord {
   budgetOrDate: string;
 }
 
+export interface PayPalConfigResponse {
+  configured: boolean;
+  clientId: string;
+  mode: 'sandbox' | 'live';
+  currencyCode: string;
+}
+
 export interface OrderRecord {
   id: string;
   orderNumber: string;
@@ -87,7 +94,14 @@ export interface OrderRecord {
   deliveryAddress: string;
   notes: string;
   hasCustomItems: boolean;
-  paymentMode: 'arrange_with_tam' | 'real_checkout';
+  paymentMode: 'arrange_with_tam' | 'real_checkout' | 'paypal';
+  paymentStatus?: 'pending' | 'paid' | 'failed';
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  paypalPayerEmail?: string;
+  paidAmount?: string;
+  paidCurrency?: string;
+  paidAt?: string;
   totalDisplay: string;
   items: OrderItemRecord[];
   status: OrderStatus;
