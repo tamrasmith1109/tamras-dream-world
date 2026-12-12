@@ -19,6 +19,11 @@ import {
   Copy,
   ShieldCheck,
   Delete,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  Save,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { compressImageFile } from '../utils/imageCompress';
 import {
@@ -79,6 +84,7 @@ interface ProductFormState {
   whatsIncluded: string;
   care: string;
   imageUrl: string;
+  imageAltText: string;
   price: string;
   featured: boolean;
   inStock: boolean;
@@ -94,6 +100,7 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   whatsIncluded: '',
   care: '',
   imageUrl: '',
+  imageAltText: '',
   price: '',
   featured: true,
   inStock: true,
@@ -124,11 +131,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [pinError, setPinError] = useState('');
 
-  // Product editor state
+  // Product editor state (Add New Product form + per-card inline dropdown menu)
   const [showProductForm, setShowProductForm] = useState(false);
   const [productForm, setProductForm] =
     useState<ProductFormState>(EMPTY_PRODUCT_FORM);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
+  const [cardDraft, setCardDraft] = useState<ProductFormState | null>(null);
+  const [savingCardId, setSavingCardId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [adminProductSearch, setAdminProductSearch] = useState('');
   const [statusToast, setStatusToast] = useState('');
 
   // Quick Price Editor local drafts
@@ -277,6 +289,113 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
+  const buildProductFromForm = (
+    form: ProductFormState,
+    existingProd?: Product,
+  ): Product => {
+    const productId =
+      form.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const coloursClean = (form.colours.trim() || 'Custom Colours').slice(0, 160);
+    const derivedTags = coloursClean
+      .split(/[,/—]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const coloursChanged =
+      !existingProd || existingProd.colours.trim() !== coloursClean;
+
+    return {
+      id: productId,
+      ...(existingProd?.productNumber !== undefined
+        ? { productNumber: existingProd.productNumber }
+        : {}),
+      name: form.name.trim().slice(0, 120),
+      category: form.category,
+      colours: coloursClean,
+      colourTags:
+        !coloursChanged && existingProd?.colourTags?.length
+          ? existingProd.colourTags
+          : derivedTags.length > 0
+            ? derivedTags
+            : ['Custom'],
+      size: (form.size.trim() || 'Medium').slice(0, 140),
+      materials: (form.materials.trim() || 'Handmade mixed media').slice(0, 400),
+      details: (form.details.trim() || 'Handmade by Tam.').slice(0, 1500),
+      whatsIncluded: form.whatsIncluded.trim().slice(0, 1000),
+      care: form.care.trim().slice(0, 500),
+      imageUrl: form.imageUrl.trim(),
+      imageAltText:
+        form.imageAltText.trim().slice(0, 300) ||
+        existingProd?.imageAltText ||
+        `${form.name.trim()} — ${coloursClean}`,
+      price: form.price.trim().slice(0, 40),
+      featured: form.featured,
+      inStock: form.inStock,
+      updatedAt: new Date().toISOString(),
+    };
+  };
+
+  const toggleCardEditDropdown = (prod: Product) => {
+    setConfirmDeleteId(null);
+    if (expandedProductId === prod.id) {
+      setExpandedProductId(null);
+      setCardDraft(null);
+      return;
+    }
+    setExpandedProductId(prod.id);
+    setCardDraft({
+      id: prod.id,
+      name: prod.name,
+      category: prod.category,
+      colours: prod.colours,
+      size: prod.size,
+      materials: prod.materials,
+      details: prod.details,
+      whatsIncluded: prod.whatsIncluded || '',
+      care: prod.care || '',
+      imageUrl: prod.imageUrl,
+      imageAltText: prod.imageAltText || '',
+      price: prod.price || '',
+      featured: prod.featured,
+      inStock: prod.inStock,
+    });
+  };
+
+  const handleCardImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 960, 0.82);
+      setCardDraft((prev) => (prev ? { ...prev, imageUrl: dataUrl } : prev));
+      showToast('New photo ready — click Save Changes to update!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Photo upload failed.');
+    }
+  };
+
+  const handleSaveCardDraft = async (e: React.FormEvent, prodId: string) => {
+    e.preventDefault();
+    if (!cardDraft || cardDraft.id !== prodId) return;
+    if (!cardDraft.name.trim() || !cardDraft.imageUrl.trim()) {
+      showToast('Please provide a product name and photo.');
+      return;
+    }
+
+    setSavingCardId(prodId);
+    const existingProd = products.find((p) => p.id === prodId);
+    const updatedProduct = buildProductFromForm(cardDraft, existingProd);
+    const nextList = products.map((p) => (p.id === prodId ? updatedProduct : p));
+
+    const saved = await saveAdminProducts(adminToken, nextList);
+    onProductsChange(saved);
+    setSavingCardId(null);
+    setExpandedProductId(null);
+    setCardDraft(null);
+    setConfirmDeleteId(null);
+    showToast(`Saved "${updatedProduct.name}" live!`);
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.name.trim() || !productForm.imageUrl.trim()) {
@@ -286,52 +405,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     setSavingProduct(true);
     const isEdit = Boolean(productForm.id);
-    const productId =
-      productForm.id ||
-      `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
     const existingProd = isEdit
-      ? products.find((p) => p.id === productId)
+      ? products.find((p) => p.id === productForm.id)
       : undefined;
-
-    const derivedTags = productForm.colours
-      .split(/[,/—]+/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-    const nextProduct: Product = {
-      id: productId,
-      ...(existingProd?.productNumber !== undefined
-        ? { productNumber: existingProd.productNumber }
-        : {}),
-      name: productForm.name.trim().slice(0, 120),
-      category: productForm.category,
-      colours: (productForm.colours.trim() || 'Custom Colours').slice(0, 160),
-      colourTags: existingProd?.colourTags?.length
-        ? existingProd.colourTags
-        : derivedTags.length > 0
-          ? derivedTags
-          : ['Custom'],
-      size: (productForm.size.trim() || 'Medium').slice(0, 80),
-      materials: (productForm.materials.trim() || 'Handmade mixed media').slice(
-        0,
-        240,
-      ),
-      details: (productForm.details.trim() || 'Handmade by Tam.').slice(0, 1500),
-      whatsIncluded: productForm.whatsIncluded.trim().slice(0, 1000),
-      care: productForm.care.trim().slice(0, 500),
-      imageUrl: productForm.imageUrl.trim(),
-      imageAltText:
-        existingProd?.imageAltText ||
-        `${productForm.name.trim()} — ${productForm.colours.trim() || 'Handmade'}`,
-      price: productForm.price.trim().slice(0, 40),
-      featured: productForm.featured,
-      inStock: productForm.inStock,
-      updatedAt: new Date().toISOString(),
-    };
+    const nextProduct = buildProductFromForm(productForm, existingProd);
 
     const nextList = isEdit
-      ? products.map((p) => (p.id === productId ? nextProduct : p))
+      ? products.map((p) => (p.id === nextProduct.id ? nextProduct : p))
       : [nextProduct, ...products];
 
     const saved = await saveAdminProducts(adminToken, nextList);
@@ -346,6 +426,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const nextList = products.filter((p) => p.id !== productId);
     const saved = await saveAdminProducts(adminToken, nextList);
     onProductsChange(saved);
+    if (expandedProductId === productId) {
+      setExpandedProductId(null);
+      setCardDraft(null);
+    }
+    setConfirmDeleteId(null);
     showToast('Product removed from catalogue.');
   };
 
@@ -1119,67 +1204,469 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </form>
                   )}
 
+                  {/* Quick Search Filter for Admin Products */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#00D4FF] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={adminProductSearch}
+                      onChange={(e) => setAdminProductSearch(e.target.value)}
+                      placeholder="Filter products by name, ID (e.g. DC-01), or colour..."
+                      className="cosmic-input pl-11 text-sm"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {products.map((prod) => (
-                      <div
-                        key={prod.id}
-                        className="rounded-2xl bg-white/5 border border-white/15 p-4 flex gap-4 items-center"
-                      >
-                        <img
-                          src={prod.imageUrl}
-                          alt={prod.name}
-                          className="w-20 h-20 rounded-xl object-cover shrink-0"
-                        />
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <p className="font-display font-bold text-white truncate">
-                            {prod.name}
-                          </p>
-                          <p className="text-xs text-[#00D4FF] truncate">
-                            {prod.colours}
-                          </p>
-                          <p className="text-xs font-bold text-[#00FF9D]">
-                            {prod.price
-                              ? `${settings.currencySymbol}${prod.price}`
-                              : 'Price Coming Soon'}
-                          </p>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setProductForm({
-                                id: prod.id,
-                                name: prod.name,
-                                category: prod.category,
-                                colours: prod.colours,
-                                size: prod.size,
-                                materials: prod.materials,
-                                details: prod.details,
-                                whatsIncluded: prod.whatsIncluded || '',
-                                care: prod.care || '',
-                                imageUrl: prod.imageUrl,
-                                price: prod.price || '',
-                                featured: prod.featured,
-                                inStock: prod.inStock,
-                              });
-                              setShowProductForm(true);
-                            }}
-                            className="p-2 rounded-full bg-[#00D4FF]/20 text-[#00D4FF] hover:bg-[#00D4FF]/35 cursor-pointer"
-                            aria-label="Edit product"
+                    {products
+                      .filter((prod) => {
+                        const q = adminProductSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          prod.name.toLowerCase().includes(q) ||
+                          prod.id.toLowerCase().includes(q) ||
+                          prod.colours.toLowerCase().includes(q) ||
+                          prod.details.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((prod) => {
+                        const isExpanded =
+                          expandedProductId === prod.id &&
+                          cardDraft?.id === prod.id;
+                        const isSavingThis = savingCardId === prod.id;
+
+                        return (
+                          <div
+                            key={prod.id}
+                            className={`rounded-2xl border transition-all overflow-hidden ${
+                              isExpanded
+                                ? 'md:col-span-2 bg-[#11062B] border-[#00D4FF] shadow-[0_0_28px_rgba(0,212,255,0.28)]'
+                                : 'bg-white/5 border-white/15 hover:border-[#FF6FB5]/55'
+                            }`}
                           >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteProduct(prod.id)}
-                            className="p-2 rounded-full bg-[#FF2E9A]/20 text-[#FF6FB5] hover:bg-[#FF2E9A]/35 cursor-pointer"
-                            aria-label="Delete product"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                            {/* Product Card Summary Header */}
+                            <div className="p-4 flex gap-3.5 items-center">
+                              <img
+                                src={
+                                  isExpanded && cardDraft
+                                    ? cardDraft.imageUrl
+                                    : prod.imageUrl
+                                }
+                                alt={prod.imageAltText || prod.name}
+                                className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border border-white/15"
+                              />
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="px-2 py-0.5 rounded-full bg-[#070312]/90 border border-[#00D4FF]/50 text-[10px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                                    {prod.category === 'sun_catcher'
+                                      ? 'Sun Catcher'
+                                      : prod.category === 'dream_catcher'
+                                        ? 'Dream Catcher'
+                                        : 'Custom'}
+                                  </span>
+                                  {!prod.inStock && (
+                                    <span className="px-2 py-0.5 rounded-full bg-[#FF2E9A]/25 border border-[#FF2E9A] text-[10px] font-display font-bold uppercase text-[#FF6FB5]">
+                                      Out of Stock
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="font-display font-bold text-sm sm:text-base text-white truncate">
+                                  {prod.name}
+                                </p>
+                                <p className="text-xs text-[#00D4FF] truncate">
+                                  {prod.colours}
+                                </p>
+                                <p className="text-xs font-bold text-[#00FF9D]">
+                                  {prod.price
+                                    ? `${settings.currencySymbol}${prod.price}`
+                                    : 'Price Coming Soon'}
+                                </p>
+                              </div>
+
+                              {/* Dropdown Edit Menu Trigger */}
+                              <div className="flex flex-col items-end gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCardEditDropdown(prod)}
+                                  aria-expanded={isExpanded}
+                                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-display font-extrabold uppercase tracking-wider border transition-all cursor-pointer ${
+                                    isExpanded
+                                      ? 'bg-gradient-to-r from-[#FF2E9A] to-[#00D4FF] text-white border-white shadow-[0_0_16px_rgba(255,46,154,0.45)]'
+                                      : 'bg-[#00D4FF]/15 text-[#00D4FF] border-[#00D4FF]/55 hover:bg-[#00D4FF]/25'
+                                  }`}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  {isExpanded ? 'Close' : 'Edit'}
+                                  {isExpanded ? (
+                                    <ChevronUp className="w-4 h-4" />
+                                  ) : (
+                                    <ChevronDown className="w-4 h-4" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Inline Dropdown Edit Menu Inside Product Card */}
+                            {isExpanded && cardDraft && (
+                              <form
+                                onSubmit={(e) => handleSaveCardDraft(e, prod.id)}
+                                className="px-4 pb-5 pt-4 border-t border-[#00D4FF]/35 bg-[#09031A]/90 space-y-4"
+                              >
+                                {/* Picture Editor Row */}
+                                <div className="rounded-2xl bg-white/5 border border-[#7B2FFF]/45 p-4 space-y-3">
+                                  <div className="flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-wider text-[#FF6FB5]">
+                                    <ImageIcon className="w-4 h-4 text-[#FF2E9A]" />
+                                    Product Picture
+                                  </div>
+                                  <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                                    {cardDraft.imageUrl && (
+                                      <img
+                                        src={cardDraft.imageUrl}
+                                        alt="Product preview"
+                                        className="w-24 h-28 rounded-xl object-cover border border-[#00D4FF]/70 shrink-0"
+                                      />
+                                    )}
+                                    <div className="flex-1 w-full space-y-2.5">
+                                      <label className="btn-neon-outline w-full sm:w-auto text-xs cursor-pointer inline-flex">
+                                        <Upload className="w-4 h-4" />
+                                        Upload New Picture
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          onChange={handleCardImageUpload}
+                                          className="hidden"
+                                        />
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={cardDraft.imageUrl}
+                                        onChange={(e) =>
+                                          setCardDraft((prev) =>
+                                            prev
+                                              ? { ...prev, imageUrl: e.target.value }
+                                              : prev,
+                                          )
+                                        }
+                                        placeholder="...or paste an image URL"
+                                        className="cosmic-input text-xs"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Core Product Fields Grid */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                                  <div className="space-y-1 sm:col-span-2 lg:col-span-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                                      Product Name *
+                                    </label>
+                                    <input
+                                      type="text"
+                                      required
+                                      value={cardDraft.name}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, name: e.target.value }
+                                            : prev,
+                                        )
+                                      }
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#FFD166]">
+                                      Price ({settings.currencySymbol || '$'})
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={cardDraft.price}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, price: e.target.value }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="Blank = Price Coming Soon"
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                                      Category
+                                    </label>
+                                    <select
+                                      value={cardDraft.category}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                category: e.target
+                                                  .value as ProductCategory,
+                                              }
+                                            : prev,
+                                        )
+                                      }
+                                      className="cosmic-input text-sm"
+                                    >
+                                      <option value="sun_catcher">Sun Catcher</option>
+                                      <option value="dream_catcher">
+                                        Dream Catcher
+                                      </option>
+                                      <option value="custom">Custom</option>
+                                    </select>
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#FF6FB5]">
+                                      Colours
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={cardDraft.colours}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, colours: e.target.value }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="e.g. Pink, White, Gold"
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                                      Size
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={cardDraft.size}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, size: e.target.value }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="e.g. Approx. 70cm / Ring 20cm"
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                                      Materials
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={cardDraft.materials}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, materials: e.target.value }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="Cotton cord, beads, feathers..."
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Description */}
+                                <div className="space-y-1">
+                                  <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                                    Description &amp; Details
+                                  </label>
+                                  <textarea
+                                    rows={3}
+                                    value={cardDraft.details}
+                                    onChange={(e) =>
+                                      setCardDraft((prev) =>
+                                        prev
+                                          ? { ...prev, details: e.target.value }
+                                          : prev,
+                                      )
+                                    }
+                                    placeholder="Full product description..."
+                                    className="cosmic-input text-sm"
+                                  />
+                                </div>
+
+                                {/* What's Included + Care */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#FFD166]">
+                                      What&apos;s Included
+                                    </label>
+                                    <textarea
+                                      rows={2}
+                                      value={cardDraft.whatsIncluded}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                whatsIncluded: e.target.value,
+                                              }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="e.g. 1 x piece / 1 x hanging hook / Gift pouch"
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#7CF2C0]">
+                                      Care Instructions
+                                    </label>
+                                    <textarea
+                                      rows={2}
+                                      value={cardDraft.care}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, care: e.target.value }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="Indoor use only. Keep dry..."
+                                      className="cosmic-input text-sm"
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Image Alt Text + Status Toggles */}
+                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
+                                  <div className="sm:col-span-7 space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#E9D5FF]/80">
+                                      Image Alt Text (SEO)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={cardDraft.imageAltText}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                imageAltText: e.target.value,
+                                              }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="Describe photo for Google & screen readers"
+                                      className="cosmic-input text-xs"
+                                    />
+                                  </div>
+
+                                  <div className="sm:col-span-5 flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, inStock: !prev.inStock }
+                                            : prev,
+                                        )
+                                      }
+                                      className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-display font-extrabold uppercase tracking-wider border cursor-pointer transition-all ${
+                                        cardDraft.inStock
+                                          ? 'bg-[#00FF9D]/20 border-[#00FF9D] text-[#00FF9D]'
+                                          : 'bg-white/5 border-white/20 text-[#E9D5FF]/70'
+                                      }`}
+                                    >
+                                      {cardDraft.inStock
+                                        ? 'In Stock ✓'
+                                        : 'Out of Stock'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? { ...prev, featured: !prev.featured }
+                                            : prev,
+                                        )
+                                      }
+                                      className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-display font-extrabold uppercase tracking-wider border cursor-pointer transition-all ${
+                                        cardDraft.featured
+                                          ? 'bg-[#FFD166]/20 border-[#FFD166] text-[#FFD166]'
+                                          : 'bg-white/5 border-white/20 text-[#E9D5FF]/70'
+                                      }`}
+                                    >
+                                      {cardDraft.featured
+                                        ? 'Featured ★'
+                                        : 'Standard'}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Action Buttons Footer */}
+                                <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <button
+                                      type="submit"
+                                      disabled={isSavingThis}
+                                      className="btn-neon-primary text-xs px-6 min-h-[40px]"
+                                    >
+                                      <Save className="w-4 h-4" />
+                                      {isSavingThis
+                                        ? 'Saving...'
+                                        : 'Save Changes'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setExpandedProductId(null);
+                                        setCardDraft(null);
+                                        setConfirmDeleteId(null);
+                                      }}
+                                      className="px-4 py-2 rounded-full bg-white/5 border border-white/20 text-xs font-display font-bold uppercase text-[#E9D5FF] hover:border-[#FF6FB5] cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+
+                                  {confirmDeleteId === prod.id ? (
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteProduct(prod.id)}
+                                        className="px-3.5 py-2 rounded-full bg-[#FF2E9A] text-white text-xs font-display font-black uppercase cursor-pointer"
+                                      >
+                                        Confirm Delete
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteId(null)}
+                                        className="text-xs text-[#E9D5FF] hover:underline cursor-pointer"
+                                      >
+                                        Keep
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(prod.id)}
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FF2E9A]/15 border border-[#FF2E9A]/50 text-[#FF6FB5] hover:bg-[#FF2E9A]/30 text-xs font-display font-bold uppercase cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      Delete Product
+                                    </button>
+                                  )}
+                                </div>
+                              </form>
+                            )}
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
               )}
