@@ -10,7 +10,6 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
-  Sparkles,
   Wand2,
   ShieldCheck,
   Check,
@@ -21,7 +20,11 @@ import {
   sendTamEmailNotification,
   submitOrder,
 } from '../utils/storeApi';
-import { categoryLabel, formatProductPrice } from '../data/defaults';
+import {
+  categoryLabel,
+  formatProductPrice,
+  getCustomOrderPrice,
+} from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
 import {
   PayPalCheckoutButtons,
@@ -104,7 +107,6 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
-  const [placingOrder, setPlacingOrder] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [completedOrder, setCompletedOrder] =
     useState<CompletedOrderSummary | null>(null);
@@ -172,50 +174,40 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
   if (activeModal === 'none' || activeModal === 'admin') return null;
 
-  // Calculate cart total when real prices are enabled
+  // Calculate exact PayPal order total for every catalogue & custom cart item
+  const resolveItemNumericPrice = (item: CartItem): number => {
+    if (item.isCustom) {
+      const customRaw = Number(
+        (item.price || getCustomOrderPrice(item.size)).replace(/[^0-9.]/g, ''),
+      );
+      return Number.isFinite(customRaw) && customRaw > 0 ? customRaw : 55;
+    }
+    const pInfo = formatProductPrice(item.price, {
+      ...settings,
+      enableRealPrices: true,
+    });
+    if (pInfo.numeric !== null && pInfo.numeric > 0) {
+      return pInfo.numeric;
+    }
+    const fallbackNum = Number((item.price || '').replace(/[^0-9.]/g, ''));
+    return Number.isFinite(fallbackNum) && fallbackNum > 0 ? fallbackNum : 49;
+  };
+
   const computeCartTotal = () => {
-    if (!settings.enableRealPrices) {
-      return {
-        label: 'Price Coming Soon',
-        isArrangeMode: true,
-      };
-    }
     let sum = 0;
-    let hasUnpricedOrCustom = false;
     for (const item of cart) {
-      if (item.isCustom) {
-        hasUnpricedOrCustom = true;
-        continue;
-      }
-      const pInfo = formatProductPrice(item.price, settings);
-      if (pInfo.numeric !== null) {
-        sum += pInfo.numeric * item.quantity;
-      } else {
-        hasUnpricedOrCustom = true;
-      }
+      sum += resolveItemNumericPrice(item) * item.quantity;
     }
-    if (sum > 0 && !hasUnpricedOrCustom) {
-      return {
-        label: `${settings.currencySymbol || '$'}${sum.toFixed(2)}`,
-        isArrangeMode: false,
-      };
-    }
-    if (sum > 0 && hasUnpricedOrCustom) {
-      return {
-        label: `${settings.currencySymbol || '$'}${sum.toFixed(2)} + Custom Quote`,
-        isArrangeMode: true,
-      };
-    }
+    const sym = settings.currencySymbol || 'AU$';
     return {
-      label: 'Price Coming Soon',
-      isArrangeMode: true,
+      numeric: sum,
+      label: `${sym}${sum.toFixed(2)}`,
     };
   };
 
   const totalInfo = computeCartTotal();
-  const canUsePayPal = !totalInfo.isArrangeMode && cart.length > 0;
   const checkoutCurrencyCode = resolveCheckoutCurrencyCode(
-    settings.currencySymbol || '$',
+    settings.currencySymbol || 'AU$',
     paypalConfig?.currencyCode || 'AUD',
   );
 
@@ -244,16 +236,17 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
       result.orderNumber ||
       `TDW-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const hasCustomItems = cart.some((item) => item.isCustom);
     const itemsPayload: OrderItemRecord[] = cart.slice(0, 25).map((item) => ({
       name: item.name.slice(0, 120),
       category: item.category,
       colours: item.colours.slice(0, 160),
       size: item.size.slice(0, 80),
-      price: formatProductPrice(item.price, settings).label,
+      price: `${settings.currencySymbol || 'AU$'}${resolveItemNumericPrice(item).toFixed(2)}`,
       quantity: item.quantity,
-      isCustom: false,
-      customDescription: '',
-      budgetOrDate: '',
+      isCustom: item.isCustom,
+      customDescription: item.customSpec?.description?.slice(0, 1500) || '',
+      budgetOrDate: item.customSpec?.budgetOrDate?.slice(0, 160) || '',
     }));
 
     const paidTotalDisplay = result.amount
@@ -269,7 +262,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
       customerPhone: customerPhone.trim().slice(0, 40),
       deliveryAddress: deliveryAddress.trim().slice(0, 400),
       notes: orderNotes.trim().slice(0, 2000),
-      hasCustomItems: false,
+      hasCustomItems,
       paymentMode: 'paypal',
       paymentStatus: 'paid',
       paypalOrderId: result.paypalOrderId,
@@ -335,7 +328,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
       deliveryAddress: deliveryAddress.trim(),
       totalDisplay: paidTotalDisplay,
       itemCount: totalItems,
-      hasCustomItems: false,
+      hasCustomItems,
       emailNote,
       isPaidViaPayPal: true,
       paypalCaptureId: result.captureId,
@@ -350,155 +343,14 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     onSetModal('thank_you');
   };
 
-  const handlePlaceOrder = async (e: React.FormEvent) => {
+  // PayPal is the ONLY checkout payment method — pressing Enter validates details & guides to PayPal buttons
+  const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    setCheckoutError('');
-
-    // Priced catalogue orders MUST complete payment via PayPal (never bypass)
-    if (canUsePayPal) {
-      if (validateCustomerFields()) {
-        setCheckoutError(
-          'Please click the PayPal or Debit/Credit Card button on the right to complete your payment.',
-        );
-      }
-      return;
-    }
-
-    if (cart.length === 0) {
-      setCheckoutError('Your cart is empty.');
-      return;
-    }
-    if (!customerName.trim() || !customerEmail.trim() || !deliveryAddress.trim()) {
+    if (validateCustomerFields()) {
       setCheckoutError(
-        'Please enter your name, email address, and delivery address.',
+        'Please click the PayPal or Debit/Credit Card button to complete your payment.',
       );
-      return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
-      setCheckoutError('Please enter a valid email address so Tam can reach you.');
-      return;
-    }
-
-    setPlacingOrder(true);
-    const orderNumber = `TDW-${new Date().getFullYear()}-${Math.floor(
-      1000 + Math.random() * 9000,
-    )}`;
-    const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const hasCustomItems = cart.some((item) => item.isCustom);
-
-    const itemsPayload: OrderItemRecord[] = cart.slice(0, 25).map((item) => ({
-      name: item.name.slice(0, 120),
-      category: item.category,
-      colours: item.colours.slice(0, 160),
-      size: item.size.slice(0, 80),
-      price: item.isCustom
-        ? 'Custom Quote'
-        : formatProductPrice(item.price, settings).label,
-      quantity: item.quantity,
-      isCustom: item.isCustom,
-      customDescription: item.customSpec?.description?.slice(0, 1500) || '',
-      budgetOrDate: item.customSpec?.budgetOrDate?.slice(0, 160) || '',
-    }));
-
-    const paymentMode = totalInfo.isArrangeMode
-      ? 'arrange_with_tam'
-      : 'real_checkout';
-
-    try {
-      await submitOrder({
-        id: orderId,
-        orderNumber,
-        customerName: customerName.trim().slice(0, 120),
-        customerEmail: customerEmail.trim().slice(0, 160),
-        customerPhone: customerPhone.trim().slice(0, 40),
-        deliveryAddress: deliveryAddress.trim().slice(0, 400),
-        notes: orderNotes.trim().slice(0, 2000),
-        hasCustomItems,
-        paymentMode,
-        totalDisplay: totalInfo.label.slice(0, 60),
-        items: itemsPayload,
-        status: 'new',
-        isReadByAdmin: false,
-        adminNotes: '',
-      });
-    } catch {
-      setPlacingOrder(false);
-      setCheckoutError('Unable to save your order right now. Please try again.');
-      return;
-    }
-
-    // Build detailed email summary for Tam
-    const itemLines = itemsPayload
-      .map((it, idx) => {
-        const lines = [
-          `${idx + 1}. ${it.name} x${it.quantity} (${it.price})`,
-          `   Colours: ${it.colours} | Size: ${it.size}`,
-        ];
-        if (it.isCustom) {
-          if (it.budgetOrDate) {
-            lines.push(`   Budget / Needed By: ${it.budgetOrDate}`);
-          }
-          lines.push(`   Custom Vision: ${it.customDescription}`);
-        }
-        return lines.join('\n');
-      })
-      .join('\n\n');
-
-    const summaryText = [
-      `NEW ORDER RECEIVED — ${orderNumber}`,
-      `==========================================`,
-      `Customer: ${customerName.trim()}`,
-      `Email: ${customerEmail.trim()}`,
-      `Phone: ${customerPhone.trim() || 'Not provided'}`,
-      `Delivery Address: ${deliveryAddress.trim()}`,
-      `Payment Option: ${
-        paymentMode === 'arrange_with_tam'
-          ? 'Place Order - Tam will contact customer to arrange payment'
-          : 'Real Checkout'
-      }`,
-      `Total / Pricing: ${totalInfo.label}`,
-      ``,
-      `ITEMS ORDERED:`,
-      itemLines,
-      orderNotes.trim() ? `\nExtra Order Notes:\n${orderNotes.trim()}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    let emailNote =
-      'Your order is safely logged for Tamra and she will reach out soon!';
-    const notifyResult = await sendTamEmailNotification({
-      type: hasCustomItems ? 'custom_order' : 'order',
-      toEmail: settings.tamEmail?.trim() || '',
-      replyTo: customerEmail.trim(),
-      subject: `✦ NEW ${hasCustomItems ? 'CUSTOM ' : ''}ORDER ${orderNumber} — Tam's Dream World`,
-      summaryText,
-    });
-    if (notifyResult.delivered) {
-      emailNote =
-        'Tamra has been emailed immediately with your full order details and will contact you shortly!';
-    }
-
-    const totalItems = cart.reduce((acc, i) => acc + i.quantity, 0);
-    setCompletedOrder({
-      orderNumber,
-      customerName: customerName.trim(),
-      customerEmail: customerEmail.trim(),
-      deliveryAddress: deliveryAddress.trim(),
-      totalDisplay: totalInfo.label,
-      itemCount: totalItems,
-      hasCustomItems,
-      emailNote,
-    });
-
-    onClearCart();
-    setCustomerName('');
-    setCustomerEmail('');
-    setCustomerPhone('');
-    setDeliveryAddress('');
-    setOrderNotes('');
-    setPlacingOrder(false);
-    onSetModal('thank_you');
   };
 
   // 1. SEARCH OVERLAY
@@ -792,9 +644,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </div>
             ) : (
               cart.map((item) => {
+                const itemPriceLabel = `${settings.currencySymbol || 'AU$'}${resolveItemNumericPrice(item).toFixed(2)}`;
                 const pInfo = item.isCustom
-                  ? { label: 'Custom Order — Quote From Tam', isComingSoon: true }
-                  : formatProductPrice(item.price, settings);
+                  ? { label: `${itemPriceLabel} (Custom Creation)`, isComingSoon: false }
+                  : { label: itemPriceLabel, isComingSoon: false };
 
                 return (
                   <div
@@ -893,17 +746,18 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               <button
                 type="button"
                 onClick={() => onSetModal('checkout')}
-                className="btn-neon-green w-full text-sm"
+                className="w-full min-h-[50px] py-3 px-5 rounded-full bg-[#FFC439] hover:bg-[#FFD166] active:scale-[0.99] text-[#003087] font-display font-black text-sm tracking-tight shadow-[0_0_24px_rgba(255,196,57,0.45)] flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                {canUsePayPal ? 'Checkout With PayPal' : 'Request Custom Quote'}
+                <span>Checkout With</span>
+                <span className="text-base font-black tracking-tighter">
+                  Pay<span className="text-[#0070BA]">Pal</span>
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-              {canUsePayPal && (
-                <p className="text-center text-[11px] text-[#E9D5FF]/75 flex items-center justify-center gap-1.5">
-                  <Lock className="w-3 h-3 text-[#00FF9D]" />
-                  Instant secure checkout with PayPal &amp; Debit/Credit Cards
-                </p>
-              )}
+              <p className="text-center text-[11px] text-[#E9D5FF]/80 flex items-center justify-center gap-1.5">
+                <Lock className="w-3 h-3 text-[#00FF9D]" />
+                PayPal Only Checkout — PayPal Account or Debit/Credit Card
+              </p>
             </div>
           )}
         </div>
@@ -942,10 +796,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   Back to Cart
                 </button>
                 <h3 className="font-display font-black uppercase text-xl sm:text-3xl heading-cosmic leading-tight">
-                  Dream World Checkout
+                  PayPal Checkout
                 </h3>
                 <p className="text-xs sm:text-sm text-[#7CF2C0]">
-                  Normal &amp; custom orders — Tamra personally reviews every order.
+                  Pay securely with PayPal or Debit/Credit Card — instant confirmation.
                 </p>
               </div>
             </div>
@@ -1054,7 +908,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 />
               </div>
 
-              {/* Payment Method Box (Mandatory PayPal for all priced items) */}
+              {/* Payment Method Box (PayPal is the ONLY payment method) */}
               <div className="space-y-2.5 pt-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-wider text-[#00FF9D]">
@@ -1067,40 +921,26 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   </span>
                 </div>
 
-                {canUsePayPal ? (
-                  <div className="rounded-2xl p-4 border-2 bg-[#0070BA]/20 border-[#00D4FF] shadow-[0_0_24px_rgba(0,212,255,0.25)] space-y-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-2 font-display font-black text-sm text-white">
-                        <span className="px-2.5 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
-                          PayPal
-                        </span>
-                        Automatic PayPal &amp; Card Checkout
+                <div className="rounded-2xl p-4 border-2 bg-[#0070BA]/20 border-[#00D4FF] shadow-[0_0_24px_rgba(0,212,255,0.25)] space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-2 font-display font-black text-sm text-white">
+                      <span className="px-2.5 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
+                        PayPal
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-[10px] font-display font-black uppercase">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                        Required
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#E9D5FF]/90 leading-relaxed">
-                      Fill in your delivery details above, then click the{' '}
-                      <strong className="text-white">PayPal</strong> or{' '}
-                      <strong className="text-white">Debit/Credit Card</strong> button
-                      to pay automatically. Your order &amp; receipt are confirmed
-                      instantly!
-                    </p>
+                      PayPal Checkout Only
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-[10px] font-display font-black uppercase">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                      Only Method
+                    </span>
                   </div>
-                ) : (
-                  <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/60 p-4 space-y-1.5">
-                    <p className="text-sm text-white font-semibold">
-                      Custom Quote Request — PayPal Invoice Sent After Review
-                    </p>
-                    <p className="text-xs text-[#E9D5FF]/80">
-                      Your cart includes a custom creation or &ldquo;Price Coming Soon&rdquo;
-                      piece. Submit your request below and Tamra will email your PayPal
-                      payment link with the confirmed price.
-                    </p>
-                  </div>
-                )}
+                  <p className="text-xs text-[#E9D5FF]/90 leading-relaxed">
+                    Fill in your name, email, and delivery address above, then click the{' '}
+                    <strong className="text-white">PayPal</strong> or{' '}
+                    <strong className="text-white">Debit or Credit Card</strong> button to
+                    pay automatically. Your order &amp; receipt are confirmed instantly!
+                  </p>
+                </div>
               </div>
 
               {checkoutError && (
@@ -1132,9 +972,9 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                         {item.colours} • {item.size}
                       </p>
                       <p className="text-xs font-bold text-[#00FF9D]">
-                        {item.isCustom
-                          ? 'Custom Quote'
-                          : formatProductPrice(item.price, settings).label}
+                        {settings.currencySymbol || 'AU$'}
+                        {resolveItemNumericPrice(item).toFixed(2)}
+                        {item.isCustom ? ' (Custom Creation)' : ''}
                       </p>
                       {item.isCustom && item.customSpec && (
                         <p className="text-xs text-[#E9D5FF]/85 pt-1 border-t border-white/10">
@@ -1157,56 +997,45 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   </span>
                 </div>
 
-                {canUsePayPal ? (
-                  loadingPayPalConfig ? (
-                    <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/40 p-4 text-center text-xs text-[#E9D5FF]">
-                      Connecting to PayPal Checkout...
-                    </div>
-                  ) : paypalConfig?.configured && paypalConfig.clientId ? (
-                    <PayPalCheckoutButtons
-                      clientId={paypalConfig.clientId}
-                      currencyCode={checkoutCurrencyCode}
-                      mode={paypalConfig.mode}
-                      cart={cart}
-                      customerName={customerName}
-                      customerEmail={customerEmail}
-                      customerPhone={customerPhone}
-                      deliveryAddress={deliveryAddress}
-                      orderNotes={orderNotes}
-                      onValidateBeforePay={validateCustomerFields}
-                      onError={setCheckoutError}
-                      onPaymentCaptured={handlePayPalPaymentCaptured}
-                    />
-                  ) : (
-                    <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/65 p-4 space-y-2 text-left">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs">
-                          PayPal
-                        </span>
-                        <span className="text-xs font-display font-extrabold uppercase tracking-wider text-white">
-                          PayPal Connection Unavailable
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#E9D5FF] leading-relaxed">
-                        PayPal could not verify the merchant credentials right now.
-                        Please check that your PayPal REST{' '}
-                        <strong className="text-white">Client ID</strong> and{' '}
-                        <strong className="text-white">Client Secret</strong> match in
-                        Secrets, then reload checkout.
-                      </p>
-                    </div>
-                  )
+                {cart.length === 0 ? (
+                  <div className="rounded-2xl bg-white/5 border border-white/15 p-4 text-center text-xs text-[#E9D5FF]">
+                    Add a dream catcher or sun catcher to your cart to check out with
+                    PayPal.
+                  </div>
+                ) : loadingPayPalConfig ? (
+                  <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/40 p-4 text-center text-xs text-[#E9D5FF]">
+                    Loading secure PayPal Checkout...
+                  </div>
+                ) : paypalConfig?.configured && paypalConfig.clientId ? (
+                  <PayPalCheckoutButtons
+                    clientId={paypalConfig.clientId}
+                    currencyCode={checkoutCurrencyCode}
+                    mode={paypalConfig.mode}
+                    cart={cart}
+                    customerName={customerName}
+                    customerEmail={customerEmail}
+                    customerPhone={customerPhone}
+                    deliveryAddress={deliveryAddress}
+                    orderNotes={orderNotes}
+                    onValidateBeforePay={validateCustomerFields}
+                    onError={setCheckoutError}
+                    onPaymentCaptured={handlePayPalPaymentCaptured}
+                  />
                 ) : (
-                  <button
-                    type="submit"
-                    disabled={placingOrder}
-                    className="btn-neon-primary w-full text-sm disabled:opacity-60"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    {placingOrder
-                      ? 'Sending Quote Request...'
-                      : 'Request Custom Quote'}
-                  </button>
+                  <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/65 p-4 space-y-2 text-left">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs">
+                        PayPal
+                      </span>
+                      <span className="text-xs font-display font-extrabold uppercase tracking-wider text-white">
+                        PayPal Connection Unavailable
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E9D5FF] leading-relaxed">
+                      PayPal could not verify the merchant credentials right now.
+                      Please reload checkout or verify your PayPal credentials.
+                    </p>
+                  </div>
                 )}
               </div>
             </div>

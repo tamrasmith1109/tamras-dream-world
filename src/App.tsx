@@ -1,6 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { ArrowUp, CheckCircle2 } from 'lucide-react';
-import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from './data/defaults';
+import {
+  DEFAULT_PRODUCTS,
+  DEFAULT_SETTINGS,
+  getCustomOrderPrice,
+} from './data/defaults';
 import {
   loadAdminStore,
   loadPublicStore,
@@ -383,6 +387,18 @@ function StorefrontApp() {
     [notifyUser],
   );
 
+  const handleBuyNowWithPayPal = useCallback(
+    (product: Product, qty = 1) => {
+      if (product.inStock === false) {
+        notifyUser(`"${product.name}" is currently sold out.`);
+        return;
+      }
+      handleAddToCart(product, qty);
+      setActiveModal('checkout');
+    },
+    [handleAddToCart, notifyUser],
+  );
+
   const handleAddCustomToCart = useCallback(
     (spec: CustomSpec, openCheckoutImmediately: boolean) => {
       const customItem: CartItem = {
@@ -392,7 +408,7 @@ function StorefrontApp() {
         imageUrl: '',
         colours: spec.coloursWanted,
         size: spec.size,
-        price: '',
+        price: getCustomOrderPrice(spec.size),
         quantity: 1,
         isCustom: true,
         customSpec: spec,
@@ -464,6 +480,7 @@ function StorefrontApp() {
               wishlistIds={wishlistIds}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
+              onBuyNowWithPayPal={handleBuyNowWithPayPal}
             />
           </>
         )}

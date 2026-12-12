@@ -55,7 +55,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc01Img,
   "imageAltText": "Pink Star Macrame — Pink Star Dreamcatcher — Pink, blush pink, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -80,7 +80,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc02Img,
   "imageAltText": "Pastel Moon Dreamcatcher — Pastel Moon & Feathers — Pastel pink, lavender, mint, cream, white, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -103,7 +103,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc03Img,
   "imageAltText": "White Circle Dreamcatcher — White Boho Circle — White, cream, beige, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -128,7 +128,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc04Img,
   "imageAltText": "Green Dreamcatcher — Forest Green Dreamcatcher — Green, sage, mint, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -151,7 +151,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc05Img,
   "imageAltText": "White Tree of Life — White Tree of Life Macrame — White, cream, beige, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -174,7 +174,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc06Img,
   "imageAltText": "White Heart Dreamcatcher — White Heart Dreamcatcher — White, cream, blush pink, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -199,7 +199,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc07Img,
   "imageAltText": "Purple / Green Beaded Wall Hanging — Lavender & Green Dreamcatcher — Purple, lavender, green, sage, white, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -226,7 +226,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc08Img,
   "imageAltText": "Rainbow Macrame — Rainbow Sky Macrame — Rainbow — red, orange, yellow, green, blue, purple, white dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -250,7 +250,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc09Img,
   "imageAltText": "Purple Star Macrame — Purple Star Dreamcatcher — Purple, lavender, black, white, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -274,7 +274,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc10Img,
   "imageAltText": "Purple Star Macrame 2 — Outer Space Star — Purple, lavender, black, white, silver dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -298,7 +298,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc11Img,
   "imageAltText": "Purple Moon Macrame — Purple Night Moon — Purple, lavender, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -323,7 +323,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc12Img,
   "imageAltText": "Black + Green Dreamcatcher — Forest Black & Green — Black, dark green, sage, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -348,7 +348,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc13Img,
   "imageAltText": "Green Leaf Dreamcatcher — Tropical Leaf Dreamcatcher — Green, mint, sage, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -372,7 +372,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc14Img,
   "imageAltText": "Light Blue Dreamcatcher — Pastel Blue Dreamcatcher — Light blue, aqua, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -396,7 +396,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc15Img,
   "imageAltText": "White Owl Macrame — White Owl Dreamcatcher — White, cream, beige, brown, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -419,7 +419,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc16Img,
   "imageAltText": "White Moon Macrame — Moonlight White Moon — White, cream, silver, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -445,7 +445,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc17Img,
   "imageAltText": "Multi-Colour Dreamcatcher — Desert Sunset Dreamcatcher — Multi-colour — brown, rust, teal, blue, white, cream dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -470,7 +470,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc18Img,
   "imageAltText": "Green Leaf Dreamcatcher 2 — Deep Forest Dreamcatcher — Green, forest green, teal, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -495,7 +495,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc19Img,
   "imageAltText": "Crimson Twin Dreamcatcher — Red, Black & White Double Dreamcatcher — Red, black, white, cream, burgundy, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -520,7 +520,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc20Img,
   "imageAltText": "Cosmic Star Dreamcatcher — Brown Star Dreamcatcher — Brown, tan, beige, cream, gold, white dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -545,7 +545,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc21Img,
   "imageAltText": "Luna Brown Moon Dreamcatcher — Brown Crescent Moon — Brown, tan, beige, cream, gold, white dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -573,7 +573,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc22Img,
   "imageAltText": "Rainbow Valley Dreamcatcher — Rainbow Circle Dreamcatcher — Rainbow — red, orange, yellow, green, blue, purple, pink, cream dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -599,7 +599,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc23Img,
   "imageAltText": "Twilight Dreamcatcher — Purple & Blue Dreamcatcher — Purple, lavender, blue, light blue, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -625,7 +625,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc24Img,
   "imageAltText": "Ocean Moon & Star Dreamcatcher — Blue Moon + Star — Blue, turquoise, aqua, light blue, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -650,7 +650,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc25Img,
   "imageAltText": "Mint Forest Dreamcatcher — Mint & Black Leaf Dreamcatcher — Mint, sage green, black, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -675,7 +675,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc26Img,
   "imageAltText": "Desert Trio Dreamcatcher — Brown & White Triple Dreamcatcher — Brown, tan, beige, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -700,7 +700,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc27Img,
   "imageAltText": "Sunny Happy Dreamcatcher — Yellow Smiley Dreamcatcher — Yellow, gold, white, cream, brown, black dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -726,7 +726,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc28Img,
   "imageAltText": "Blue Tiger Dreamcatcher — Blue Tiger Dreamcatcher — Blue, turquoise, brown, white, cream, black, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -750,7 +750,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc29Img,
   "imageAltText": "Purple Tree Dreamcatcher — Purple Tree of Life Dreamcatcher — Purple, lavender, white, black, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -775,7 +775,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc30Img,
   "imageAltText": "Green Double Dreamcatcher — Green Double Dreamcatcher — Green, teal, mint, white, cream, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -800,7 +800,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc31Img,
   "imageAltText": "Pink Triple Dreamcatcher — Pink Triple Dreamcatcher — Pink, blush pink, beige, brown, white, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -827,7 +827,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc32Img,
   "imageAltText": "Rainbow Macrame 2 — Rainbow Macrame with Tassels — Rainbow — red, orange, yellow, green, blue, purple, cream dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -852,7 +852,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc33Img,
   "imageAltText": "Purple Heart Dreamcatcher — Purple Heart Dreamcatcher — Purple, lavender, pink, black, white, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 },
@@ -876,7 +876,7 @@ export const DREAMCATCHER_PRODUCTS: Product[] = [
   "care": "Indoor use only. Keep dry. Shake gently to fluff feathers. Keep away from open flame.",
   "imageUrl": dc34Img,
   "imageAltText": "Red / White / Black Dreamcatcher — Red Sunset Dreamcatcher — Red, burgundy, white, black, gold dreamcatcher / macrame wall hanging",
-  "price": "",
+  "price": "49.00",
   "featured": true,
   "inStock": true
 }

@@ -25,11 +25,18 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   aboutStory: '',
   aboutPhotoUrl: '',
   logoUrl: '',
-  enableRealPrices: false,
-  currencySymbol: '$',
+  enableRealPrices: true,
+  currencySymbol: 'AU$',
 };
 
-// Default catalogue — ALL prices are intentionally blank ("Price Coming Soon")
+export function getCustomOrderPrice(size?: string): string {
+  const s = (size || '').trim().toLowerCase();
+  if (s === 'small') return '45.00';
+  if (s === 'large') return '65.00';
+  return '55.00';
+}
+
+// Default catalogue with starter AU$ prices (every price is editable anytime in Admin Panel)
 export const DEFAULT_PRODUCTS: Product[] = [
   ...DREAMCATCHER_PRODUCTS,
   {
@@ -45,7 +52,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Pink Drop Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher14Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -62,7 +69,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Blue Moon Dreamcatcher Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher15Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -79,7 +86,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Purple Tree of Life Circle Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher16Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -96,7 +103,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Purple Star Tree Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher17Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -113,7 +120,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Gold Mini Circle Star Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher18Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -130,7 +137,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Purple Lotus Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher19Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -147,7 +154,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Moon Sun Agate Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher20Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -164,7 +171,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Rainbow Tree of Life Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher21Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -181,7 +188,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     whatsIncluded: '1 x Blue Tree of Life Suncatcher / 1 x hanging hook / Gift pouch',
     care: 'Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind.',
     imageUrl: suncatcher22Img,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -195,7 +202,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     details:
       'Hand-assembled window sun catcher designed to cast vivid rainbow prisms across your room all day. Finished with a hammered gold crescent moon charm and electric blue & hot pink glass accents.',
     imageUrl: sunCosmicImg,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -209,7 +216,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     details:
       'Triple-tier bohemian sun catcher featuring vibrant neon emerald and electric cyan crystal drops paired with soft pink quartz and celestial sun & moon metalwork.',
     imageUrl: sunAuroraImg,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -223,7 +230,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     details:
       'Hand-woven electric blue and hot pink web nestled inside a detailed gold crescent moon, anchored by a rainbow crystal centerpiece and soft cascading pastel & mint feathers.',
     imageUrl: dreamMoonImg,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -237,7 +244,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     details:
       'Bold double-hoop statement dream catcher crafted with hot pink and deep royal purple wrap, luminous iridescent crystal points, and gold-dipped turquoise & pink plumes.',
     imageUrl: dreamCrownImg,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },
@@ -251,7 +258,7 @@ export const DEFAULT_PRODUCTS: Product[] = [
     details:
       'One-of-a-kind cosmic statement piece featuring an electric neon green and violet hand-woven web, a genuine raw amethyst centerpiece, cascading ribbons, feathers, and gold star charms.',
     imageUrl: dreamStarlightImg,
-    price: '',
+    price: '39.00',
     featured: true,
     inStock: true,
   },

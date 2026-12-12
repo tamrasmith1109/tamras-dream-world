@@ -896,27 +896,30 @@ async function createApp() {
 
       for (const raw of body.items.slice(0, 25)) {
         if (!raw || typeof raw !== 'object') continue;
-        if (raw.isCustom) {
-          res.status(400).json({
-            error:
-              'Custom pieces require a quote from Tam first. Please choose "Arrange Payment With Tam".',
-          });
-          return;
-        }
+        const isCustomItem = Boolean(raw.isCustom);
         const productId =
           typeof raw.productId === 'string' ? raw.productId.trim() : '';
-        const serverProd = productId ? serverProductMap.get(productId) : undefined;
-        // Authoritative price: always prefer persisted server product price when present
-        const authoritativeRawPrice =
-          serverProd && String(serverProd.price || '').trim()
-            ? serverProd.price
-            : raw.price;
+        const serverProd =
+          !isCustomItem && productId ? serverProductMap.get(productId) : undefined;
 
-        const unitCents = parsePriceCents(authoritativeRawPrice);
+        let unitCents: number | null = null;
+        if (isCustomItem) {
+          // Authoritative custom creation pricing tiers enforced on server
+          const sizeKey = String(raw.size || '').trim().toLowerCase();
+          unitCents =
+            sizeKey === 'small' ? 4500 : sizeKey === 'large' ? 6500 : 5500;
+        } else {
+          // Authoritative price: always prefer persisted server product price when present
+          const authoritativeRawPrice =
+            serverProd && String(serverProd.price || '').trim()
+              ? serverProd.price
+              : raw.price;
+          unitCents = parsePriceCents(authoritativeRawPrice);
+        }
+
         if (!unitCents) {
           res.status(400).json({
-            error:
-              'One or more items do not have a confirmed price yet. Please use "Arrange Payment With Tam".',
+            error: 'All items in PayPal checkout must have a valid price.',
           });
           return;
         }
@@ -942,7 +945,7 @@ async function createApp() {
           size: String(serverProd?.size || raw.size || '').slice(0, 80),
           price: `${settingsSymbol}${unitStr}`,
           quantity: qty,
-          isCustom: false,
+          isCustom: isCustomItem,
           customDescription: '',
           budgetOrDate: '',
         });

@@ -40,6 +40,7 @@ interface ShopSectionProps {
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product, qty?: number) => void;
+  onBuyNowWithPayPal: (product: Product, qty?: number) => void;
 }
 
 type SortOption = 'featured' | 'name_asc' | 'price_asc' | 'price_desc';
@@ -110,6 +111,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   wishlistIds,
   onToggleWishlist,
   onAddToCart,
+  onBuyNowWithPayPal,
 }) => {
   // Store activeProductId so any live Admin edit immediately updates an open modal
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
@@ -547,34 +549,47 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           </button>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={outOfStock}
-                          onClick={() => onAddToCart(product, 1)}
-                          className={
-                            outOfStock
-                              ? 'w-full min-h-[42px] py-2 px-3 rounded-full bg-white/10 border border-white/15 text-white/50 font-display font-bold uppercase text-xs cursor-not-allowed'
-                              : inCartQty > 0
-                                ? 'btn-neon-green w-full !min-h-[42px] !py-2 !px-3 text-[11px] sm:text-xs'
-                                : 'btn-neon-primary w-full !min-h-[42px] !py-2 !px-3 text-[11px] sm:text-xs'
-                          }
-                        >
-                          {!outOfStock &&
-                            (inCartQty > 0 ? (
-                              <Check className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                            ))}
-                          <span className="truncate">
-                            {outOfStock
-                              ? 'Sold Out'
-                              : inCartQty > 0
-                                ? `In Cart (${inCartQty}) · Add +`
-                                : priceInfo.isComingSoon
-                                  ? 'Enquire / Add'
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            disabled={outOfStock}
+                            onClick={() => onAddToCart(product, 1)}
+                            className={
+                              outOfStock
+                                ? 'w-full min-h-[40px] py-2 px-3 rounded-full bg-white/10 border border-white/15 text-white/50 font-display font-bold uppercase text-xs cursor-not-allowed'
+                                : inCartQty > 0
+                                  ? 'btn-neon-green w-full !min-h-[40px] !py-1.5 !px-3 text-[11px] sm:text-xs'
+                                  : 'btn-neon-primary w-full !min-h-[40px] !py-1.5 !px-3 text-[11px] sm:text-xs'
+                            }
+                          >
+                            {!outOfStock &&
+                              (inCartQty > 0 ? (
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                              ))}
+                            <span className="truncate">
+                              {outOfStock
+                                ? 'Sold Out'
+                                : inCartQty > 0
+                                  ? `In Cart (${inCartQty}) · Add +`
                                   : 'Add to Cart'}
-                          </span>
-                        </button>
+                            </span>
+                          </button>
+
+                          {!outOfStock && (
+                            <button
+                              type="button"
+                              onClick={() => onBuyNowWithPayPal(product, 1)}
+                              className="w-full min-h-[38px] py-1.5 px-3 rounded-full bg-[#FFC439] hover:bg-[#FFD166] active:scale-[0.98] text-[#003087] font-display font-black text-[11px] sm:text-xs tracking-tight shadow-[0_0_14px_rgba(255,196,57,0.3)] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              <span>Pay with</span>
+                              <span className="font-black tracking-tighter">
+                                Pay<span className="text-[#0070BA]">Pal</span>
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -806,54 +821,72 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2.5">
-                  {activeProduct.inStock === false ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2.5">
+                    {activeProduct.inStock === false ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveProductId(null);
+                          onNavigate('custom');
+                        }}
+                        className="btn-neon-green flex-1 text-xs sm:text-sm"
+                      >
+                        <Wand2 className="w-4 h-4 shrink-0" />
+                        Request Custom Piece
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAddToCart(activeProduct, modalQty);
+                          setActiveProductId(null);
+                        }}
+                        className="btn-neon-primary flex-1 text-xs sm:text-sm"
+                      >
+                        <ShoppingBag className="w-4 h-4 shrink-0" />
+                        Add to Cart
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => {
-                        setActiveProductId(null);
-                        onNavigate('custom');
-                      }}
-                      className="btn-neon-green flex-1 text-xs sm:text-sm"
+                      onClick={() => onToggleWishlist(activeProduct.id)}
+                      aria-label={
+                        wishlistIds.includes(activeProduct.id)
+                          ? 'Remove from favourites'
+                          : 'Save to favourites'
+                      }
+                      className="btn-neon-outline text-xs sm:text-sm px-4 sm:px-5 shrink-0"
                     >
-                      <Wand2 className="w-4 h-4 shrink-0" />
-                      Request Custom Piece
+                      <Heart
+                        className={`w-4 h-4 shrink-0 ${
+                          wishlistIds.includes(activeProduct.id) ? 'fill-current' : ''
+                        }`}
+                      />
+                      <span className="hidden sm:inline">
+                        {wishlistIds.includes(activeProduct.id) ? 'Saved' : 'Save'}
+                      </span>
                     </button>
-                  ) : (
+                  </div>
+
+                  {activeProduct.inStock !== false && (
                     <button
                       type="button"
                       onClick={() => {
-                        onAddToCart(activeProduct, modalQty);
+                        const chosen = activeProduct;
+                        const qty = modalQty;
                         setActiveProductId(null);
+                        onBuyNowWithPayPal(chosen, qty);
                       }}
-                      className="btn-neon-primary flex-1 text-xs sm:text-sm"
+                      className="w-full min-h-[46px] py-2.5 px-5 rounded-full bg-[#FFC439] hover:bg-[#FFD166] active:scale-[0.99] text-[#003087] font-display font-black text-sm tracking-tight shadow-[0_0_22px_rgba(255,196,57,0.4)] flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
-                      <ShoppingBag className="w-4 h-4 shrink-0" />
-                      {formatProductPrice(activeProduct.price, settings).isComingSoon
-                        ? 'Enquire / Add to Cart'
-                        : 'Add to Cart'}
+                      <span>Buy Now with</span>
+                      <span className="text-base font-black tracking-tighter">
+                        Pay<span className="text-[#0070BA]">Pal</span>
+                      </span>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleWishlist(activeProduct.id)}
-                    aria-label={
-                      wishlistIds.includes(activeProduct.id)
-                        ? 'Remove from favourites'
-                        : 'Save to favourites'
-                    }
-                    className="btn-neon-outline text-xs sm:text-sm px-4 sm:px-5 shrink-0"
-                  >
-                    <Heart
-                      className={`w-4 h-4 shrink-0 ${
-                        wishlistIds.includes(activeProduct.id) ? 'fill-current' : ''
-                      }`}
-                    />
-                    <span className="hidden sm:inline">
-                      {wishlistIds.includes(activeProduct.id) ? 'Saved' : 'Save'}
-                    </span>
-                  </button>
                 </div>
               </div>
             </div>

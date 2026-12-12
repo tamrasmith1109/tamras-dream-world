@@ -391,8 +391,8 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                   </>
                 )}
               </div>
-              <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#FFD166]">
-                Quote Confirmed By Tamra
+              <span className="text-xs font-display font-black uppercase tracking-wider text-[#FFD166] tabular-nums">
+                AU${size === 'Small' ? '45.00' : size === 'Large' ? '65.00' : '55.00'} · PayPal Checkout
               </span>
             </div>
 
@@ -410,9 +410,12 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
               <button
                 type="button"
                 onClick={() => handleAction(true)}
-                className="btn-neon-green flex-1 text-sm sm:text-base"
+                className="flex-1 min-h-[52px] py-3 px-6 rounded-full bg-[#FFC439] hover:bg-[#FFD166] active:scale-[0.99] text-[#003087] font-display font-black text-sm sm:text-base tracking-tight shadow-[0_0_24px_rgba(255,196,57,0.45)] flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                Order &amp; Checkout Now
+                <span>Pay With</span>
+                <span className="font-black tracking-tighter">
+                  Pay<span className="text-[#0070BA]">Pal</span>
+                </span>
                 <ArrowRight className="w-5 h-5 shrink-0" />
               </button>
             </div>

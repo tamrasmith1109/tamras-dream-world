@@ -8,6 +8,7 @@ interface Env {
 interface IncomingItem {
   productId?: string;
   name?: string;
+  size?: string;
   price?: string | number;
   quantity?: number;
   isCustom?: boolean;
@@ -121,13 +122,14 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
     }> = [];
 
     for (const rawItem of body.items.slice(0, 25)) {
+      let unitCents: number | null = null;
       if (rawItem.isCustom) {
-        return Response.json(
-          { error: 'Custom quote pieces must request a quote from Tam first.' },
-          { status: 400 },
-        );
+        const sizeKey = String(rawItem.size || '').trim().toLowerCase();
+        unitCents =
+          sizeKey === 'small' ? 4500 : sizeKey === 'large' ? 6500 : 5500;
+      } else {
+        unitCents = parsePriceCents(rawItem.price);
       }
-      const unitCents = parsePriceCents(rawItem.price);
       const qty = Math.max(1, Math.min(20, Math.floor(Number(rawItem.quantity) || 1)));
       if (!unitCents) {
         return Response.json(

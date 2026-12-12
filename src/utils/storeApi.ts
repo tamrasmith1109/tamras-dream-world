@@ -140,6 +140,7 @@ function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
 
 const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v5_webp_sync';
 const PRICE_SYNC_MIGRATION_KEY = 'tdw_price_sync_migration_v1';
+const PAYPAL_ONLY_MIGRATION_KEY = 'tdw_paypal_only_pricing_v1';
 const SYNC_CHANNEL_NAME = 'tdw_store_sync_v1';
 const SYNC_DOM_EVENT = 'tdw:store-sync';
 
@@ -152,7 +153,9 @@ function refreshStaticAssetUrls(list: Product[]): Product[] {
   const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
   return list.map((p) => {
     const def = defaultMap.get(p.id);
-    const normalizedPrice = normalizeProductPrice(p.price || '');
+    const rawNormalized = normalizeProductPrice(p.price || '');
+    // Fill starter price if product had blank price so PayPal checkout works immediately
+    const normalizedPrice = rawNormalized || (def ? normalizeProductPrice(def.price || '') : '');
     if (!def) {
       return normalizedPrice === (p.price || '')
         ? p
@@ -189,25 +192,31 @@ function reconcileStorePricing(
   const products = refreshStaticAssetUrls(rawProducts);
   let settings = normalizeSettings(rawSettings);
 
-  // One-time migration for returning browsers that previously had prices entered in Admin
-  // while the old default `enableRealPrices: false` hid them on the Homepage.
-  let migrated = false;
+  // Ensure live prices & AU$ currency are enabled for PayPal-only checkout on returning browsers
+  let migratedPayPal = false;
   try {
-    migrated = localStorage.getItem(PRICE_SYNC_MIGRATION_KEY) === '1';
+    migratedPayPal = localStorage.getItem(PAYPAL_ONLY_MIGRATION_KEY) === '1';
   } catch {
-    migrated = true;
+    migratedPayPal = false;
   }
 
-  const hasAnyEnteredPrice = products.some((p) => Boolean((p.price || '').trim()));
-  if (!migrated) {
-    if (!settings.enableRealPrices && hasAnyEnteredPrice) {
-      settings = { ...settings, enableRealPrices: true };
-    }
+  if (!migratedPayPal) {
+    settings = {
+      ...settings,
+      enableRealPrices: true,
+      currencySymbol:
+        !settings.currencySymbol || settings.currencySymbol === '$'
+          ? 'AU$'
+          : settings.currencySymbol,
+    };
     try {
+      localStorage.setItem(PAYPAL_ONLY_MIGRATION_KEY, '1');
       localStorage.setItem(PRICE_SYNC_MIGRATION_KEY, '1');
     } catch {
       // ignore
     }
+  } else if (!settings.enableRealPrices) {
+    settings = { ...settings, enableRealPrices: true };
   }
 
   return { products, settings };

@@ -130,7 +130,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         className="relative py-3 sm:py-4 px-4 sm:px-6 lg:px-8"
       >
         <div className="max-w-6xl mx-auto rounded-[24px] p-[1.5px] bg-gradient-to-r from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] shadow-[0_0_26px_rgba(255,46,154,0.2)]">
-          <div className="rounded-[22.5px] bg-[#0B0520]/96 px-4 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+          <div className="rounded-[22.5px] bg-[#0B0520]/96 px-4 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             <div className="flex items-center justify-center gap-3">
               <span className="w-9 h-9 rounded-full bg-[#FF2E9A]/20 border border-[#FF2E9A]/70 flex items-center justify-center shrink-0">
                 <Heart className="w-4 h-4 text-[#FF6FB5]" />
@@ -155,6 +155,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
                 Ships Worldwide
+              </span>
+            </div>
+
+            <div className="flex items-center justify-center gap-2.5">
+              <span className="px-2.5 py-1 rounded-lg bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight shrink-0 shadow-[0_0_12px_rgba(255,196,57,0.45)]">
+                PayPal
+              </span>
+              <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
+                Instant PayPal Checkout
               </span>
             </div>
           </div>

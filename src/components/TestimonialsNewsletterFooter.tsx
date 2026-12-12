@@ -200,6 +200,14 @@ export const TestimonialsNewsletterFooter: React.FC<
                 Handmade cosmic sun catchers, dream catchers, and custom statement pieces
                 crafted with love and shipped worldwide.
               </p>
+              <div className="inline-flex items-center gap-2 rounded-xl bg-white/5 border border-[#00D4FF]/40 px-3 py-2">
+                <span className="px-2 py-0.5 rounded bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
+                  PayPal
+                </span>
+                <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#7CF2C0]">
+                  Official PayPal &amp; Card Checkout
+                </span>
+              </div>
             </div>
 
             {/* Shop Links */}
