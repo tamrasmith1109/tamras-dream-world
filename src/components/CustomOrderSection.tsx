@@ -85,6 +85,9 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
       openCheckoutImmediately,
     );
 
+    setColoursWanted('');
+    setBudgetOrDate('');
+    setDescription('');
     setAddedBanner(true);
     setTimeout(() => setAddedBanner(false), 4000);
   };
@@ -100,7 +103,7 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('home', { category: 'all' })}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 text-[#00D4FF]" />
             Back to Shop
@@ -184,8 +187,9 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                       <button
                         key={type}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setPieceType(type)}
-                        className={`min-h-[50px] px-4 py-3 rounded-2xl font-display font-extrabold uppercase text-xs sm:text-sm tracking-wider border transition-all cursor-pointer ${
+                        className={`min-h-[50px] px-3 sm:px-4 py-3 rounded-2xl font-display font-extrabold uppercase text-xs sm:text-sm tracking-wider border transition-all cursor-pointer ${
                           active
                             ? 'bg-gradient-to-r from-[#FF2E9A] to-[#7B2FFF] border-white text-white shadow-[0_0_24px_rgba(255,46,154,0.6)]'
                             : 'bg-white/5 border-[#7B2FFF]/45 text-[#E9D5FF] hover:border-[#00D4FF]'
@@ -202,15 +206,16 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 <label className="block font-display font-extrabold uppercase text-xs tracking-[0.16em] text-[#00FF9D]">
                   2. Choose Size *
                 </label>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
                   {(['Small', 'Medium', 'Large'] as const).map((sz) => {
                     const active = size === sz;
                     return (
                       <button
                         key={sz}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setSize(sz)}
-                        className={`min-h-[50px] px-3 py-3 rounded-2xl font-display font-extrabold uppercase text-xs sm:text-sm tracking-wider border transition-all cursor-pointer ${
+                        className={`min-h-[50px] px-2 sm:px-3 py-3 rounded-2xl font-display font-extrabold uppercase text-xs sm:text-sm tracking-wider border transition-all cursor-pointer ${
                           active
                             ? 'bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] border-white text-[#070312] shadow-[0_0_24px_rgba(0,255,157,0.55)]'
                             : 'bg-white/5 border-[#7B2FFF]/45 text-[#E9D5FF] hover:border-[#00FF9D]'
@@ -242,8 +247,9 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                     <button
                       key={colour}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => toggleColourChip(colour)}
-                      className={`px-3.5 py-2 rounded-full text-xs font-display font-bold uppercase tracking-wider border transition-all cursor-pointer ${
+                      className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs font-display font-bold uppercase tracking-wider border transition-all cursor-pointer ${
                         selected
                           ? 'bg-[#FF2E9A] border-white text-white shadow-[0_0_16px_rgba(255,46,154,0.75)]'
                           : 'bg-white/5 border-[#00D4FF]/40 text-[#E9D5FF] hover:border-[#FF6FB5]'
@@ -276,6 +282,7 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 <input
                   id="custom-name"
                   type="text"
+                  autoComplete="name"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="Your full name"
@@ -293,6 +300,7 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 <input
                   id="custom-email"
                   type="email"
+                  autoComplete="email"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="you@example.com"
@@ -310,6 +318,7 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 <input
                   id="custom-phone"
                   type="tel"
+                  autoComplete="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="Optional phone or WhatsApp"
@@ -366,14 +375,35 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
               </div>
             )}
 
+            {/* Live Custom Spec Summary */}
+            <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+              <div className="text-[#E9D5FF]">
+                <span className="text-[#00FF9D] font-display font-bold uppercase tracking-wider mr-2">
+                  Your Custom Spec:
+                </span>
+                <strong className="text-white">Custom {pieceType}</strong>
+                <span aria-hidden="true" className="mx-1.5 text-white/40">·</span>
+                <span className="text-[#00D4FF] font-semibold">{size}</span>
+                {coloursWanted.trim() && (
+                  <>
+                    <span aria-hidden="true" className="mx-1.5 text-white/40">·</span>
+                    <span className="text-[#FF6FB5] font-semibold">{coloursWanted.trim()}</span>
+                  </>
+                )}
+              </div>
+              <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#FFD166]">
+                Quote Confirmed By Tamra
+              </span>
+            </div>
+
             {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row gap-4 pt-2">
+            <div className="flex flex-col sm:flex-row gap-3.5 pt-1">
               <button
                 type="button"
                 onClick={() => handleAction(false)}
                 className="btn-neon-blue flex-1 text-sm sm:text-base"
               >
-                <ShoppingBag className="w-5 h-5" />
+                <ShoppingBag className="w-5 h-5 shrink-0" />
                 Add Custom Piece to Cart
               </button>
 
@@ -383,7 +413,7 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 className="btn-neon-green flex-1 text-sm sm:text-base"
               >
                 Order &amp; Checkout Now
-                <ArrowRight className="w-5 h-5" />
+                <ArrowRight className="w-5 h-5 shrink-0" />
               </button>
             </div>
 

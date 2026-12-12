@@ -1,5 +1,14 @@
 import React from 'react';
-import { Sparkles, Sun, Moon, Wand2, Heart, Globe2, Gift } from 'lucide-react';
+import {
+  Sparkles,
+  Sun,
+  Moon,
+  Wand2,
+  Heart,
+  Globe2,
+  Gift,
+  ShoppingBag,
+} from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import type { PageView, ProductCategory } from '../types';
 
@@ -20,110 +29,131 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       {/* Hero Section */}
       <section
         id="home"
-        className="relative pt-8 pb-12 sm:pt-14 sm:pb-18 overflow-hidden"
+        className="relative pt-6 pb-10 sm:pt-12 sm:pb-16 overflow-hidden"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            {/* Left Copy & 4 Neon CTA Buttons */}
-            <div className="lg:col-span-7 text-center lg:text-left space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
+            {/* Brand Focal Logo — Appears First on Mobile (Compact) and Right on Desktop */}
+            <div className="lg:col-span-5 lg:order-2 flex items-center justify-center">
+              <BrandLogo
+                logoUrl={logoUrl}
+                size="hero"
+                className="[&>div:last-child]:!w-44 [&>div:last-child]:!h-44 sm:[&>div:last-child]:!w-72 sm:[&>div:last-child]:!h-72 lg:[&>div:last-child]:!w-80 lg:[&>div:last-child]:!h-80 xl:[&>div:last-child]:!w-96 xl:[&>div:last-child]:!h-96"
+              />
+            </div>
+
+            {/* Copy & Clear Primary / Secondary CTA Hierarchy */}
+            <div className="lg:col-span-7 lg:order-1 text-center lg:text-left space-y-5 sm:space-y-6">
               <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-display font-extrabold uppercase tracking-[0.22em] text-[#FFD166]">
                 <Sparkles className="w-4 h-4 text-[#00FF9D]" />
                 Welcome to
               </div>
 
-              <h1 className="font-display font-black uppercase leading-[0.95] tracking-tight text-5xl sm:text-6xl xl:text-7xl heading-cosmic">
+              <h1 className="font-display font-black uppercase leading-[0.98] tracking-tight text-[clamp(2.35rem,7.2vw,4.5rem)] heading-cosmic">
                 TAM&apos;S DREAM WORLD
               </h1>
 
-              <p className="text-base sm:text-lg lg:text-xl text-[#E9D5FF] max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+              <p className="text-sm sm:text-lg lg:text-xl text-[#E9D5FF] max-w-2xl mx-auto lg:mx-0 leading-relaxed">
                 Bold, dreamy, handmade{' '}
                 <span className="text-[#00D4FF] font-bold">sun catchers</span> and{' '}
                 <span className="text-[#FF6FB5] font-bold">dream catchers</span> woven
-                with cosmic colour, sparkling crystals, and badass girly magic. Shop
-                the catalogue or dream up a{' '}
-                <span className="text-[#00FF9D] font-bold">one-of-a-kind custom piece</span>{' '}
-                made just for you.
+                with cosmic colour, sparkling crystals, and one-of-a-kind magic. Browse
+                the gallery or design a{' '}
+                <span className="text-[#00FF9D] font-bold">custom piece</span> made
+                just for you.
               </p>
 
-              {/* 4 Chunky Neon CTA Buttons */}
-              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center lg:justify-start gap-3.5 pt-2">
+              {/* Primary + Secondary Hero CTAs (Clear Hierarchy, Mobile Full-Width Friendly) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() =>
-                    onNavigate('home', { category: 'sun_catcher', scrollToShop: true })
+                    onNavigate('home', { category: 'all', scrollToShop: true })
                   }
-                  className="btn-neon-primary text-sm sm:text-base"
+                  className="btn-neon-primary text-sm sm:text-base px-7"
                 >
-                  <Sun className="w-5 h-5" />
-                  Shop Sun Catchers
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate('home', { category: 'dream_catcher', scrollToShop: true })
-                  }
-                  className="btn-neon-blue text-sm sm:text-base"
-                >
-                  <Moon className="w-5 h-5" />
-                  Shop Dream Catchers
+                  <ShoppingBag className="w-5 h-5 shrink-0" />
+                  Shop All Creations
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onNavigate('custom')}
-                  className="btn-neon-green text-sm sm:text-base"
+                  className="btn-neon-green text-sm sm:text-base px-7"
                 >
-                  <Wand2 className="w-5 h-5" />
-                  Order Custom
+                  <Wand2 className="w-5 h-5 shrink-0" />
+                  Order Custom Piece
+                </button>
+              </div>
+
+              {/* Clean Quick-Jump Links (No Competing Neon Button Clutter) */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate('home', { category: 'dream_catcher', scrollToShop: true })
+                  }
+                  className="min-h-[42px] px-4 py-2 rounded-full bg-white/5 hover:bg-[#00D4FF]/15 border border-[#00D4FF]/45 hover:border-[#00D4FF] text-xs sm:text-sm font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Moon className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                  Dream Catchers
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate('home', { category: 'sun_catcher', scrollToShop: true })
+                  }
+                  className="min-h-[42px] px-4 py-2 rounded-full bg-white/5 hover:bg-[#FF2E9A]/15 border border-[#FF6FB5]/45 hover:border-[#FF2E9A] text-xs sm:text-sm font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Sun className="w-4 h-4 text-[#FF6FB5] shrink-0" />
+                  Sun Catchers
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="btn-neon-outline text-sm sm:text-base"
+                  className="min-h-[42px] px-4 py-2 rounded-full bg-white/5 hover:bg-[#FFD166]/15 border border-[#FFD166]/45 hover:border-[#FFD166] text-xs sm:text-sm font-display font-bold uppercase tracking-wider text-[#FFD166] hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Heart className="w-5 h-5" />
-                  Meet Tamra
+                  <Heart className="w-4 h-4 shrink-0" />
+                  About Tamra
                 </button>
               </div>
-            </div>
-
-            {/* Right: Big Floating Logo with Rotating Neon Glow Ring */}
-            <div className="lg:col-span-5 flex items-center justify-center">
-              <BrandLogo logoUrl={logoUrl} size="hero" />
             </div>
           </div>
         </div>
       </section>
 
-      {/* Trust Strip */}
-      <section aria-label="Store promises" className="relative py-4 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto rounded-[28px] p-[2px] bg-gradient-to-r from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] shadow-[0_0_32px_rgba(255,46,154,0.25)]">
-          <div className="rounded-[26px] bg-[#0B0520]/95 px-6 py-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+      {/* Store Promises Trust Strip */}
+      <section
+        aria-label="Store promises"
+        className="relative py-3 sm:py-4 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="max-w-6xl mx-auto rounded-[24px] p-[1.5px] bg-gradient-to-r from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] shadow-[0_0_26px_rgba(255,46,154,0.2)]">
+          <div className="rounded-[22.5px] bg-[#0B0520]/96 px-4 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
             <div className="flex items-center justify-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-[#FF2E9A]/20 border border-[#FF2E9A] flex items-center justify-center">
-                <Heart className="w-5 h-5 text-[#FF6FB5]" />
+              <span className="w-9 h-9 rounded-full bg-[#FF2E9A]/20 border border-[#FF2E9A]/70 flex items-center justify-center shrink-0">
+                <Heart className="w-4 h-4 text-[#FF6FB5]" />
               </span>
-              <span className="font-display font-extrabold uppercase tracking-wider text-sm sm:text-base text-white">
+              <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
                 Handmade With Love
               </span>
             </div>
 
             <div className="flex items-center justify-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] flex items-center justify-center">
-                <Gift className="w-5 h-5 text-[#00D4FF]" />
+              <span className="w-9 h-9 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF]/70 flex items-center justify-center shrink-0">
+                <Gift className="w-4 h-4 text-[#00D4FF]" />
               </span>
-              <span className="font-display font-extrabold uppercase tracking-wider text-sm sm:text-base text-white">
+              <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
                 Dreamy Gifts For Her
               </span>
             </div>
 
             <div className="flex items-center justify-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] flex items-center justify-center">
-                <Globe2 className="w-5 h-5 text-[#00FF9D]" />
+              <span className="w-9 h-9 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D]/70 flex items-center justify-center shrink-0">
+                <Globe2 className="w-4 h-4 text-[#00FF9D]" />
               </span>
-              <span className="font-display font-extrabold uppercase tracking-wider text-sm sm:text-base text-white">
+              <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
                 Ships Worldwide
               </span>
             </div>

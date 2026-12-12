@@ -105,7 +105,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('home', { category: 'all' })}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 text-[#00D4FF]" />
             Back to Shop
@@ -158,7 +158,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   Tam&apos;s Studio Email
                 </span>
                 {tamEmail ? (
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <a
                       href={`mailto:${tamEmail}`}
                       className="text-sm sm:text-base font-bold text-[#00D4FF] hover:text-[#FF6FB5] break-all transition-colors"
@@ -169,19 +169,25 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                       type="button"
                       onClick={handleCopyEmail}
                       aria-label="Copy Tam's email address"
-                      className="p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-[#7CF2C0] shrink-0 cursor-pointer"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-[#7CF2C0] text-xs font-display font-bold uppercase inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                     >
                       {copiedEmail ? (
-                        <Check className="w-4 h-4 text-[#00FF9D]" />
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#00FF9D]" />
+                          Copied
+                        </>
                       ) : (
-                        <Copy className="w-4 h-4" />
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy
+                        </>
                       )}
                     </button>
                   </div>
                 ) : (
-                  <p className="text-sm text-[#FFD166]">
-                    Set Tam&apos;s email in Admin Panel → Store Settings so it displays
-                    here and receives instant order alerts.
+                  <p className="text-sm text-[#E9D5FF]">
+                    Use the studio message form right here and your note goes straight to
+                    Tamra&apos;s inbox.
                   </p>
                 )}
               </div>
@@ -207,18 +213,20 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
                 <button
                   type="button"
-                  onClick={() => onNavigate('home', { category: 'all', scrollToShop: true })}
-                  className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-display font-bold uppercase text-[#00D4FF] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  onClick={() =>
+                    onNavigate('home', { category: 'all', scrollToShop: true })
+                  }
+                  className="min-h-[44px] py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-display font-bold uppercase text-[#00D4FF] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                   Shop All
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('custom')}
-                  className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-display font-bold uppercase text-[#FF6FB5] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-display font-bold uppercase text-[#FF6FB5] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Wand2 className="w-3.5 h-3.5" />
+                  <Wand2 className="w-3.5 h-3.5 shrink-0" />
                   Custom Order
                 </button>
               </div>
@@ -246,6 +254,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   id="contact-name"
                   type="text"
                   required
+                  autoComplete="name"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
                   placeholder="Your name"
@@ -263,6 +272,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                   id="contact-email"
                   type="email"
                   required
+                  autoComplete="email"
                   value={senderEmail}
                   onChange={(e) => setSenderEmail(e.target.value)}
                   placeholder="you@example.com"

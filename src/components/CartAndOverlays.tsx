@@ -8,6 +8,7 @@ import {
   Plus,
   Minus,
   ArrowRight,
+  ArrowLeft,
   CheckCircle2,
   Sparkles,
   Wand2,
@@ -20,7 +21,9 @@ import type {
   ActiveModal,
   CartItem,
   OrderItemRecord,
+  PageView,
   Product,
+  ProductCategory,
   StoreSettings,
 } from '../types';
 
@@ -39,6 +42,10 @@ interface CartAndOverlaysProps {
   activeModal: ActiveModal;
   onClose: () => void;
   onSetModal: (modal: ActiveModal) => void;
+  onNavigate: (
+    page: PageView,
+    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+  ) => void;
   products: Product[];
   settings: StoreSettings;
   cart: CartItem[];
@@ -54,6 +61,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   activeModal,
   onClose,
   onSetModal,
+  onNavigate,
   products,
   settings,
   cart,
@@ -99,14 +107,19 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     }
   }, [activeModal, cart, customerName, customerEmail, customerPhone]);
 
-  // Close Search / Wishlist / Cart / Checkout / Thank You modals on Escape
+  // Lock background scroll & close modals on Escape
   useEffect(() => {
     if (activeModal === 'none' || activeModal === 'admin') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [activeModal, onClose]);
 
   if (activeModal === 'none' || activeModal === 'admin') return null;
@@ -165,6 +178,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
       setCheckoutError(
         'Please enter your name, email address, and delivery address.',
       );
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
+      setCheckoutError('Please enter a valid email address so Tam can reach you.');
       return;
     }
 
@@ -333,22 +350,47 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
           </div>
 
           <div className="relative">
-            <Search className="w-5 h-5 text-[#00D4FF] absolute left-4 top-1/2 -translate-y-1/2" />
+            <Search className="w-5 h-5 text-[#00D4FF] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               autoFocus
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search sun catchers, neon pink, crescent moon, amethyst..."
-              className="cosmic-input pl-12"
+              aria-label="Search products"
+              className="cosmic-input pl-12 pr-11"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-[#FF6FB5] hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <div className="max-h-[55vh] overflow-y-auto space-y-3 pr-1">
             {matches.length === 0 ? (
-              <p className="text-center py-8 text-sm text-[#E9D5FF]">
-                No matching pieces found. Try another colour or create a custom piece!
-              </p>
+              <div className="text-center py-8 space-y-4">
+                <p className="text-sm text-[#E9D5FF]">
+                  No matching pieces found for &ldquo;{searchTerm}&rdquo;. Try another
+                  colour or let Tam craft a bespoke piece!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigate('custom');
+                  }}
+                  className="btn-neon-green text-xs px-6"
+                >
+                  <Wand2 className="w-4 h-4" />
+                  Design A Custom Piece
+                </button>
+              </div>
             ) : (
               matches.map((item) => {
                 const pInfo = formatProductPrice(item.price, settings);
@@ -431,12 +473,22 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {savedProducts.length === 0 ? (
-              <div className="text-center py-14 space-y-3">
+              <div className="text-center py-14 space-y-4">
                 <Heart className="w-10 h-10 text-[#FF6FB5]/50 mx-auto" />
                 <p className="text-[#E9D5FF] text-sm">
                   Tap the heart icon on any sun catcher or dream catcher to save it
                   here.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigate('home', { category: 'all', scrollToShop: true });
+                  }}
+                  className="btn-neon-primary text-xs px-6"
+                >
+                  Browse Creations
+                </button>
               </div>
             ) : (
               savedProducts.map((item) => (
@@ -535,7 +587,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => {
+                    onClose();
+                    onNavigate('home', { category: 'all', scrollToShop: true });
+                  }}
                   className="btn-neon-primary text-xs"
                 >
                   Explore Creations
@@ -594,32 +649,32 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     )}
 
                     <div className="flex items-center justify-between pt-1">
-                      <div className="flex items-center gap-2 rounded-full bg-white/5 border border-white/15 px-1.5 py-1">
+                      <div className="flex items-center gap-1.5 rounded-full bg-white/5 border border-white/15 p-1">
                         <button
                           type="button"
                           onClick={() => onUpdateCartQty(item.cartItemId, -1)}
                           aria-label="Decrease quantity"
-                          className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
                         >
-                          <Minus className="w-3.5 h-3.5" />
+                          <Minus className="w-4 h-4" />
                         </button>
-                        <span className="w-6 text-center text-xs font-black text-white">
+                        <span className="w-7 text-center text-sm font-black text-white tabular-nums">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           onClick={() => onUpdateCartQty(item.cartItemId, 1)}
                           aria-label="Increase quantity"
-                          className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-4 h-4" />
                         </button>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => onRemoveCartItem(item.cartItemId)}
-                        className="inline-flex items-center gap-1 text-xs text-[#FF6FB5] hover:text-white cursor-pointer"
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full text-xs text-[#FF6FB5] hover:bg-[#FF2E9A]/15 hover:text-white cursor-pointer transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Remove
@@ -632,12 +687,12 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
           </div>
 
           {cart.length > 0 && (
-            <div className="p-5 border-t border-white/10 bg-[#070312]/90 space-y-4">
+            <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-[#070312]/95 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
                   Estimated Total
                 </span>
-                <span className="font-display font-black text-lg text-[#00FF9D]">
+                <span className="font-display font-black text-lg text-[#00FF9D] tabular-nums">
                   {totalInfo.label}
                 </span>
               </div>
@@ -669,12 +724,24 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
           className="cosmic-panel w-full max-w-4xl my-auto p-6 sm:p-8 border-[#FF2E9A]/60 shadow-[0_0_60px_rgba(255,46,154,0.32),0_0_55px_rgba(0,212,255,0.28)]"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header with Small Logo */}
-          <div className="flex items-center justify-between gap-4 pb-5 mb-6 border-b border-white/10">
-            <div className="flex items-center gap-4">
-              <BrandLogo logoUrl={settings.logoUrl} size="small" className="w-16 h-16 sm:w-20 sm:h-20" />
-              <div>
-                <h3 className="font-display font-black uppercase text-2xl sm:text-3xl heading-cosmic">
+          {/* Header with Small Logo & Back to Cart */}
+          <div className="flex items-center justify-between gap-3 pb-5 mb-6 border-b border-white/10">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+              <BrandLogo
+                logoUrl={settings.logoUrl}
+                size="small"
+                className="!w-14 !h-14 sm:!w-20 sm:!h-20"
+              />
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onSetModal('cart')}
+                  className="inline-flex items-center gap-1 text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] mb-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Cart
+                </button>
+                <h3 className="font-display font-black uppercase text-xl sm:text-3xl heading-cosmic leading-tight">
                   Dream World Checkout
                 </h3>
                 <p className="text-xs sm:text-sm text-[#7CF2C0]">
@@ -686,7 +753,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close checkout"
-              className="icon-btn-neon w-10 h-10 shrink-0"
+              className="icon-btn-neon !w-10 !h-10 shrink-0"
             >
               <X className="w-5 h-5 text-[#FF6FB5]" />
             </button>
@@ -700,12 +767,17 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             <div className="lg:col-span-7 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                  <label
+                    htmlFor="checkout-name"
+                    className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]"
+                  >
                     Full Name *
                   </label>
                   <input
+                    id="checkout-name"
                     type="text"
                     required
+                    autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Your full name"
@@ -713,12 +785,17 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#FF6FB5]">
+                  <label
+                    htmlFor="checkout-email"
+                    className="block text-xs font-display font-bold uppercase tracking-wider text-[#FF6FB5]"
+                  >
                     Email Address *
                   </label>
                   <input
+                    id="checkout-email"
                     type="email"
                     required
+                    autoComplete="email"
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -728,11 +805,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                <label
+                  htmlFor="checkout-phone"
+                  className="block text-xs font-display font-bold uppercase tracking-wider text-[#00FF9D]"
+                >
                   Phone Number
                 </label>
                 <input
+                  id="checkout-phone"
                   type="tel"
+                  autoComplete="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="Best number for order updates"
@@ -741,11 +823,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                <label
+                  htmlFor="checkout-address"
+                  className="block text-xs font-display font-bold uppercase tracking-wider text-[#00D4FF]"
+                >
                   Delivery Address *
                 </label>
                 <textarea
+                  id="checkout-address"
                   required
+                  autoComplete="street-address"
                   rows={3}
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}

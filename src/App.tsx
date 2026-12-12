@@ -438,6 +438,7 @@ function StorefrontApp() {
             <ShopSection
               products={products}
               settings={settings}
+              cart={cart}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
               onNavigate={handleNavigate}
@@ -485,6 +486,7 @@ function StorefrontApp() {
             activeModal={activeModal}
             onClose={() => setActiveModal('none')}
             onSetModal={setActiveModal}
+            onNavigate={handleNavigate}
             products={products}
             settings={settings}
             cart={cart}
@@ -526,20 +528,23 @@ function StorefrontApp() {
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Back to top"
-          className="fixed bottom-5 left-5 z-40 w-11 h-11 rounded-full bg-[#0C0524]/92 border-2 border-[#00D4FF]/70 text-[#00D4FF] hover:text-white hover:border-[#FF2E9A] shadow-[0_0_22px_rgba(0,212,255,0.45)] flex items-center justify-center transition-transform hover:-translate-y-1 cursor-pointer"
+          className={`fixed left-4 sm:left-5 z-40 w-11 h-11 rounded-full bg-[#0C0524]/92 border-2 border-[#00D4FF]/70 text-[#00D4FF] hover:text-white hover:border-[#FF2E9A] shadow-[0_0_22px_rgba(0,212,255,0.45)] flex items-center justify-center transition-all hover:-translate-y-1 cursor-pointer ${
+            toast ? 'bottom-20 sm:bottom-5' : 'bottom-5'
+          }`}
         >
           <ArrowUp className="w-5 h-5" />
         </button>
       )}
 
-      {/* Floating Cosmic Toast Feedback */}
+      {/* Floating Cosmic Toast Feedback (Mobile Safe-Area & Non-Overlapping) */}
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 rounded-full bg-[#0C0524]/95 border-2 border-[#00FF9D] px-5 py-3 text-xs sm:text-sm font-display font-bold text-white shadow-[0_0_28px_rgba(0,255,157,0.45)] flex items-center gap-2.5"
+          aria-live="polite"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-50 rounded-full bg-[#0C0524]/96 border-2 border-[#00FF9D] px-5 py-3 text-xs sm:text-sm font-display font-bold text-white shadow-[0_0_28px_rgba(0,255,157,0.45)] flex items-center gap-2.5"
         >
           <CheckCircle2 className="w-4 h-4 text-[#00FF9D] shrink-0" />
-          {toast}
+          <span className="truncate">{toast}</span>
         </div>
       )}
     </div>

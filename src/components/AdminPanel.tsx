@@ -243,6 +243,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isUnlocked, onClose]);
 
+  // Lock background page scroll while Admin Panel modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const showToast = (msg: string) => {
@@ -1296,8 +1306,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 : 'bg-white/5 border-white/15 hover:border-[#FF6FB5]/55'
                             }`}
                           >
-                            {/* Product Card Summary Header */}
-                            <div className="p-4 flex gap-3.5 items-center">
+                            {/* Product Card Summary Header (Responsive Mobile + Desktop) */}
+                            <div className="p-3.5 sm:p-4 flex flex-wrap sm:flex-nowrap gap-3 sm:gap-3.5 items-center">
                               <img
                                 src={
                                   isExpanded && cardDraft
@@ -1305,11 +1315,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     : prod.imageUrl
                                 }
                                 alt={prod.imageAltText || prod.name}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border border-white/15"
                               />
-                              <div className="flex-1 min-w-0 space-y-1">
+                              <div className="flex-1 min-w-[140px] space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="px-2 py-0.5 rounded-full bg-[#070312]/90 border border-[#00D4FF]/50 text-[10px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                                  <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
                                     {prod.category === 'sun_catcher'
                                       ? 'Sun Catcher'
                                       : prod.category === 'dream_catcher'
@@ -1328,7 +1340,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <p className="text-xs text-[#00D4FF] truncate">
                                   {prod.colours}
                                 </p>
-                                <p className="text-xs font-bold text-[#00FF9D]">
+                                <p className="text-xs font-bold text-[#00FF9D] tabular-nums">
                                   {prod.price
                                     ? `${settings.currencySymbol}${prod.price}`
                                     : 'Price Coming Soon'}
@@ -1336,12 +1348,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               </div>
 
                               {/* Dropdown Edit Menu Trigger */}
-                              <div className="flex flex-col items-end gap-2 shrink-0">
+                              <div className="w-full sm:w-auto flex justify-end shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => toggleCardEditDropdown(prod)}
                                   aria-expanded={isExpanded}
-                                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-display font-extrabold uppercase tracking-wider border transition-all cursor-pointer ${
+                                  className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-display font-extrabold uppercase tracking-wider border transition-all cursor-pointer ${
                                     isExpanded
                                       ? 'bg-gradient-to-r from-[#FF2E9A] to-[#00D4FF] text-white border-white shadow-[0_0_16px_rgba(255,46,154,0.45)]'
                                       : 'bg-[#00D4FF]/15 text-[#00D4FF] border-[#00D4FF]/55 hover:bg-[#00D4FF]/25'
