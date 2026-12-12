@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { createPayPalOrder, capturePayPalOrder } from '../utils/storeApi';
 import type { CartItem } from '../types';
 
@@ -40,6 +40,7 @@ interface PayPalCheckoutButtonsProps {
   currencyCode: string;
   mode: 'sandbox' | 'live';
   cart: CartItem[];
+  resolveItemPrice: (item: CartItem) => number;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
@@ -85,7 +86,7 @@ function loadPayPalSdkScript(clientId: string, currencyCode: string): Promise<vo
       currency: currencyCode,
       intent: 'capture',
       components: 'buttons',
-      'enable-funding': 'card,venmo',
+      'enable-funding': 'card',
     });
     script.src = `https://www.paypal.com/sdk/js?${params.toString()}`;
     script.onload = () => {
@@ -98,7 +99,7 @@ function loadPayPalSdkScript(clientId: string, currencyCode: string): Promise<vo
     };
     script.onerror = () => {
       script.dataset.loading = '0';
-      reject(new Error('Unable to load PayPal SDK. Please check your connection.'));
+      reject(new Error('Unable to load PayPal Checkout. Please check your connection and retry.'));
     };
     document.head.appendChild(script);
   });
@@ -109,6 +110,7 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
   currencyCode,
   mode,
   cart,
+  resolveItemPrice,
   customerName,
   customerEmail,
   customerPhone,
@@ -122,10 +124,12 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
   const [sdkReady, setSdkReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
 
   // Keep latest form/cart values accessible inside PayPal SDK callbacks without remounting buttons
   const latestRef = useRef({
     cart,
+    resolveItemPrice,
     customerName,
     customerEmail,
     customerPhone,
@@ -138,6 +142,7 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
   });
   latestRef.current = {
     cart,
+    resolveItemPrice,
     customerName,
     customerEmail,
     customerPhone,
@@ -170,6 +175,10 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
             tagline: false,
           },
           onClick: (_data, actions) => {
+            if (latestRef.current.cart.length === 0) {
+              latestRef.current.onError('Your cart is empty.');
+              return actions.reject();
+            }
             const ok = latestRef.current.onValidateBeforePay();
             return ok ? actions.resolve() : actions.reject();
           },
@@ -189,9 +198,17 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
                 category: item.category,
                 colours: item.colours,
                 size: item.size,
-                price: item.price,
+                price: cur.resolveItemPrice(item).toFixed(2),
                 quantity: item.quantity,
                 isCustom: item.isCustom,
+                ...(item.isCustom && item.customSpec
+                  ? {
+                      customSpec: {
+                        description: item.customSpec.description,
+                        budgetOrDate: item.customSpec.budgetOrDate,
+                      },
+                    }
+                  : {}),
               })),
             });
             if (!res.ok || !res.paypalOrderId) {
@@ -248,12 +265,12 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
           },
           onCancel: () => {
             latestRef.current.onError(
-              'PayPal window was closed before completing payment. Your cart is still saved.',
+              'PayPal checkout was closed before payment completed. Your cart and delivery details are still saved.',
             );
           },
           onError: () => {
             latestRef.current.onError(
-              'PayPal encountered an error. Please check your details and try again.',
+              'PayPal encountered an error. Please check your details above and try again.',
             );
           },
         });
@@ -280,20 +297,32 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
         buttonsInstance.close().catch(() => undefined);
       }
     };
-  }, [clientId, currencyCode]);
+  }, [clientId, currencyCode, retryNonce]);
 
   return (
     <div className="space-y-2.5">
       {capturing && (
-        <div className="rounded-2xl bg-[#00FF9D]/15 border border-[#00FF9D] p-3.5 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-display font-bold text-[#7CF2C0]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl bg-[#00FF9D]/15 border border-[#00FF9D] p-3.5 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-display font-bold text-[#7CF2C0]"
+        >
           <Loader2 className="w-4 h-4 animate-spin text-[#00FF9D]" />
           Confirming your PayPal payment automatically...
         </div>
       )}
 
       {loadError ? (
-        <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/70 p-3.5 text-xs text-white text-center">
-          {loadError}
+        <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/70 p-4 text-xs text-white text-center space-y-2.5">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded-full bg-white/15 hover:bg-white/25 text-white font-display font-bold uppercase tracking-wider text-[11px] cursor-pointer transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry Loading PayPal
+          </button>
         </div>
       ) : (
         <div className="rounded-2xl bg-white p-3.5 shadow-[0_0_25px_rgba(0,212,255,0.22)] border border-white/80">
@@ -307,7 +336,7 @@ export const PayPalCheckoutButtons: React.FC<PayPalCheckoutButtonsProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 text-[11px] text-[#E9D5FF]/75 px-1">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-[#E9D5FF]/80 px-1">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-[#00FF9D] shrink-0" />
           Encrypted PayPal Buyer Protection • Instant Receipt

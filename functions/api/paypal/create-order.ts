@@ -125,8 +125,11 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       let unitCents: number | null = null;
       if (rawItem.isCustom) {
         const sizeKey = String(rawItem.size || '').trim().toLowerCase();
-        unitCents =
-          sizeKey === 'small' ? 4500 : sizeKey === 'large' ? 6500 : 5500;
+        unitCents = sizeKey.includes('small')
+          ? 4500
+          : sizeKey.includes('large')
+            ? 6500
+            : 5500;
       } else {
         unitCents = parsePriceCents(rawItem.price);
       }

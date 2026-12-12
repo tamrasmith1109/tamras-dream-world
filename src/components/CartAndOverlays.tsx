@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Check,
   Lock,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import {
   fetchPayPalConfig,
@@ -108,6 +110,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const [configRetryNonce, setConfigRetryNonce] = useState(0);
   const [completedOrder, setCompletedOrder] =
     useState<CompletedOrderSummary | null>(null);
   const [paypalConfig, setPaypalConfig] = useState<PayPalConfigResponse | null>(
@@ -115,9 +119,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   );
   const [loadingPayPalConfig, setLoadingPayPalConfig] = useState(false);
 
-  // Load live PayPal merchant configuration whenever checkout opens
+  // Prefetch live PayPal merchant configuration as soon as Cart or Checkout opens
   useEffect(() => {
-    if (activeModal !== 'checkout') return;
+    if (activeModal !== 'checkout' && activeModal !== 'cart') return;
+    if (paypalConfig?.configured && configRetryNonce === 0) return;
     let active = true;
     setLoadingPayPalConfig(true);
     fetchPayPalConfig()
@@ -131,6 +136,14 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     return () => {
       active = false;
     };
+  }, [activeModal, configRetryNonce, paypalConfig?.configured]);
+
+  // Reset inline error banners cleanly when entering Checkout
+  useEffect(() => {
+    if (activeModal === 'checkout') {
+      setCheckoutError('');
+      setValidationAttempted(false);
+    }
   }, [activeModal]);
 
   // Pre-fill checkout fields if the shopper already typed them in Custom Order
@@ -211,20 +224,45 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     paypalConfig?.currencyCode || 'AUD',
   );
 
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim());
+  const isDeliveryReady =
+    Boolean(customerName.trim()) && isEmailValid && Boolean(deliveryAddress.trim());
+
+  const focusField = (id: string) => {
+    const el = document.getElementById(id) as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | null;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus({ preventScroll: true });
+    }
+  };
+
   const validateCustomerFields = (): boolean => {
     setCheckoutError('');
+    setValidationAttempted(true);
     if (cart.length === 0) {
       setCheckoutError('Your cart is empty.');
       return false;
     }
-    if (!customerName.trim() || !customerEmail.trim() || !deliveryAddress.trim()) {
-      setCheckoutError(
-        'Please enter your full name, email address, and delivery address before paying.',
-      );
+    if (!customerName.trim()) {
+      setCheckoutError('Please enter your full name before paying with PayPal.');
+      focusField('checkout-name');
       return false;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
-      setCheckoutError('Please enter a valid email address so Tam can send your receipt.');
+    if (!customerEmail.trim() || !isEmailValid) {
+      setCheckoutError(
+        'Please enter a valid email address so Tam can send your PayPal receipt.',
+      );
+      focusField('checkout-email');
+      return false;
+    }
+    if (!deliveryAddress.trim()) {
+      setCheckoutError(
+        'Please enter your delivery address before paying with PayPal.',
+      );
+      focusField('checkout-address');
       return false;
     }
     return true;
@@ -279,10 +317,21 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     });
 
     const itemLines = itemsPayload
-      .map(
-        (it, idx) =>
-          `${idx + 1}. ${it.name} x${it.quantity} (${it.price})\n   Colours: ${it.colours} | Size: ${it.size}`,
-      )
+      .map((it, idx) => {
+        const lines = [
+          `${idx + 1}. ${it.name} x${it.quantity} (${it.price})`,
+          `   Colours: ${it.colours} | Size: ${it.size}`,
+        ];
+        if (it.isCustom) {
+          if (it.budgetOrDate) {
+            lines.push(`   Needed By / Notes: ${it.budgetOrDate}`);
+          }
+          if (it.customDescription) {
+            lines.push(`   Custom Vision: ${it.customDescription}`);
+          }
+        }
+        return lines.join('\n');
+      })
       .join('\n\n');
 
     const summaryText = [
@@ -309,7 +358,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     let emailNote =
       'Your PayPal payment was captured automatically and your paid order is confirmed for Tamra!';
     const notifyResult = await sendTamEmailNotification({
-      type: 'order',
+      type: hasCustomItems ? 'custom_order' : 'order',
       toEmail: settings.tamEmail?.trim() || '',
       replyTo: customerEmail.trim(),
       subject: `✦ PAID PAYPAL ORDER ${orderNumber} (${result.currencyCode} ${result.amount}) — Tam's Dream World`,
@@ -340,6 +389,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     setCustomerPhone('');
     setDeliveryAddress('');
     setOrderNotes('');
+    setValidationAttempted(false);
     onSetModal('thank_you');
   };
 
@@ -439,7 +489,10 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </div>
             ) : (
               matches.map((item) => {
-                const pInfo = formatProductPrice(item.price, settings);
+                const pInfo = formatProductPrice(item.price, {
+                  ...settings,
+                  enableRealPrices: true,
+                });
                 return (
                   <div
                     key={item.id}
@@ -556,9 +609,27 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     <p className="text-xs text-[#00FF9D] font-bold">
                       {item.inStock === false
                         ? 'Currently Sold Out'
-                        : formatProductPrice(item.price, settings).label}
+                        : formatProductPrice(item.price, {
+                            ...settings,
+                            enableRealPrices: true,
+                          }).label}
                     </p>
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={item.inStock === false}
+                        onClick={() => {
+                          onAddToCart(item, 1);
+                          onSetModal('checkout');
+                        }}
+                        className={
+                          item.inStock === false
+                            ? 'px-3.5 min-h-[38px] rounded-full bg-white/10 text-white/45 text-xs font-display font-extrabold uppercase cursor-not-allowed whitespace-nowrap'
+                            : 'px-3.5 min-h-[38px] rounded-full bg-[#FFC439] hover:bg-[#FFD05B] text-[#003087] text-xs font-display font-black uppercase cursor-pointer whitespace-nowrap shadow-[0_0_16px_rgba(255,196,57,0.3)]'
+                        }
+                      >
+                        {item.inStock === false ? 'Sold Out' : 'Pay with PayPal'}
+                      </button>
                       <button
                         type="button"
                         disabled={item.inStock === false}
@@ -568,16 +639,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                         }}
                         className={
                           item.inStock === false
-                            ? 'px-3.5 py-1.5 rounded-full bg-white/10 text-white/45 text-xs font-display font-extrabold uppercase cursor-not-allowed'
-                            : 'px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#FF2E9A] to-[#00D4FF] text-white text-xs font-display font-extrabold uppercase cursor-pointer'
+                            ? 'hidden'
+                            : 'px-3 min-h-[38px] rounded-full border border-[#00D4FF]/45 text-[#00D4FF] hover:bg-[#00D4FF]/15 text-xs font-display font-extrabold uppercase cursor-pointer whitespace-nowrap'
                         }
                       >
-                        {item.inStock === false ? 'Sold Out' : 'Add to Cart'}
+                        Add
                       </button>
                       <button
                         type="button"
                         onClick={() => onToggleWishlist(item.id)}
-                        className="p-1.5 rounded-full text-[#E9D5FF]/70 hover:text-[#FF2E9A] cursor-pointer"
+                        className="w-9 h-9 inline-flex items-center justify-center rounded-full text-[#E9D5FF]/70 hover:text-[#FF2E9A] hover:bg-white/5 cursor-pointer"
                         aria-label="Remove from favourites"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -767,19 +838,24 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
   // 4. CHECKOUT MODAL (Includes Small BrandLogo!)
   if (activeModal === 'checkout') {
+    const nameMissing = validationAttempted && !customerName.trim();
+    const emailInvalid =
+      validationAttempted && (!customerEmail.trim() || !isEmailValid);
+    const addressMissing = validationAttempted && !deliveryAddress.trim();
+
     return (
       <div
         role="dialog"
         aria-modal="true"
-        className="fixed inset-0 z-50 bg-[#04010C]/88 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-[#04010C]/88 backdrop-blur-md flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
         onClick={onClose}
       >
         <div
-          className="cosmic-panel w-full max-w-4xl my-auto p-6 sm:p-8 border-[#FF2E9A]/60 shadow-[0_0_60px_rgba(255,46,154,0.32),0_0_55px_rgba(0,212,255,0.28)]"
+          className="cosmic-panel w-full max-w-4xl my-auto p-5 sm:p-8 border-[#FF2E9A]/60 shadow-[0_0_60px_rgba(255,46,154,0.32),0_0_55px_rgba(0,212,255,0.28)]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header with Small Logo & Back to Cart */}
-          <div className="flex items-center justify-between gap-3 pb-5 mb-6 border-b border-white/10">
+          <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-white/10">
             <div className="flex items-center gap-3 sm:gap-4 min-w-0">
               <BrandLogo
                 logoUrl={settings.logoUrl}
@@ -813,8 +889,45 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             </button>
           </div>
 
+          {/* Clear 2-Step Checkout Progress Bar */}
+          <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-display font-bold uppercase tracking-wider">
+            <span
+              className={`inline-flex items-center gap-2 ${
+                isDeliveryReady ? 'text-[#00FF9D]' : 'text-[#00D4FF]'
+              }`}
+            >
+              {isDeliveryReady ? (
+                <Check className="w-4 h-4 text-[#00FF9D] stroke-[3]" />
+              ) : (
+                <span className="w-5 h-5 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] inline-flex items-center justify-center text-[11px]">
+                  1
+                </span>
+              )}
+              Step 1 · Delivery Details
+              {isDeliveryReady && (
+                <span className="text-[11px] text-[#7CF2C0] font-semibold normal-case tracking-normal">
+                  (Ready)
+                </span>
+              )}
+            </span>
+            <span aria-hidden="true" className="text-white/30">
+              →
+            </span>
+            <span
+              className={`inline-flex items-center gap-2 ${
+                isDeliveryReady ? 'text-[#FFD166]' : 'text-[#E9D5FF]/65'
+              }`}
+            >
+              <span className="w-5 h-5 rounded-full bg-[#FFC439]/20 border border-[#FFC439]/70 text-[#FFD166] inline-flex items-center justify-center text-[11px]">
+                2
+              </span>
+              Step 2 · Pay via PayPal
+            </span>
+          </div>
+
           <form
             onSubmit={handlePlaceOrder}
+            noValidate
             className="grid grid-cols-1 lg:grid-cols-12 gap-7"
           >
             {/* Left: Customer & Delivery Details */}
@@ -832,11 +945,22 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     type="text"
                     required
                     autoComplete="name"
+                    aria-invalid={nameMissing}
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      if (checkoutError) setCheckoutError('');
+                    }}
                     placeholder="Your full name"
-                    className="cosmic-input"
+                    className={`cosmic-input ${
+                      nameMissing ? '!border-[#FF2E9A] ring-2 ring-[#FF2E9A]/45' : ''
+                    }`}
                   />
+                  {nameMissing && (
+                    <p className="text-[11px] text-[#FF6FB5] font-semibold">
+                      Full name is required.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <label
@@ -850,11 +974,22 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     type="email"
                     required
                     autoComplete="email"
+                    aria-invalid={emailInvalid}
                     value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerEmail(e.target.value);
+                      if (checkoutError) setCheckoutError('');
+                    }}
                     placeholder="you@example.com"
-                    className="cosmic-input"
+                    className={`cosmic-input ${
+                      emailInvalid ? '!border-[#FF2E9A] ring-2 ring-[#FF2E9A]/45' : ''
+                    }`}
                   />
+                  {emailInvalid && (
+                    <p className="text-[11px] text-[#FF6FB5] font-semibold">
+                      Enter a valid email address for your receipt.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -863,7 +998,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   htmlFor="checkout-phone"
                   className="block text-xs font-display font-bold uppercase tracking-wider text-[#00FF9D]"
                 >
-                  Phone Number
+                  Phone Number (Optional)
                 </label>
                 <input
                   id="checkout-phone"
@@ -871,7 +1006,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   autoComplete="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="Best number for order updates"
+                  placeholder="Best number for shipping updates"
                   className="cosmic-input"
                 />
               </div>
@@ -887,19 +1022,34 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   id="checkout-address"
                   required
                   autoComplete="street-address"
+                  aria-invalid={addressMissing}
                   rows={3}
                   value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  onChange={(e) => {
+                    setDeliveryAddress(e.target.value);
+                    if (checkoutError) setCheckoutError('');
+                  }}
                   placeholder="Street address, suburb/city, postcode, and country (we ship worldwide!)"
-                  className="cosmic-input resize-y"
+                  className={`cosmic-input resize-y ${
+                    addressMissing ? '!border-[#FF2E9A] ring-2 ring-[#FF2E9A]/45' : ''
+                  }`}
                 />
+                {addressMissing && (
+                  <p className="text-[11px] text-[#FF6FB5] font-semibold">
+                    Please enter where Tam should ship your order.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                <label
+                  htmlFor="checkout-notes"
+                  className="block text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]"
+                >
                   Extra Notes (Optional)
                 </label>
                 <textarea
+                  id="checkout-notes"
                   rows={2}
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
@@ -929,9 +1079,9 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                       </span>
                       PayPal Checkout Only
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-[10px] font-display font-black uppercase">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                      Only Method
+                    <span className="inline-flex items-center gap-1 text-[#00FF9D] text-[11px] font-display font-extrabold uppercase tracking-wider">
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      PayPal &amp; Cards Accepted
                     </span>
                   </div>
                   <p className="text-xs text-[#E9D5FF]/90 leading-relaxed">
@@ -942,52 +1092,101 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   </p>
                 </div>
               </div>
-
-              {checkoutError && (
-                <div className="rounded-xl bg-[#FF2E9A]/20 border border-[#FF2E9A] px-4 py-2.5 text-sm text-white">
-                  {checkoutError}
-                </div>
-              )}
             </div>
 
-            {/* Right: Order Summary */}
+            {/* Right: Editable Order Summary & PayPal Payment Buttons */}
             <div className="lg:col-span-5 flex flex-col justify-between gap-5 rounded-3xl bg-white/5 border border-[#7B2FFF]/45 p-5">
               <div className="space-y-3">
-                <h4 className="font-display font-extrabold uppercase text-sm tracking-wider text-[#FFD166]">
-                  Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} items)
-                </h4>
-
-                <div className="max-h-64 overflow-y-auto space-y-3 pr-1">
-                  {cart.map((item) => (
-                    <div
-                      key={item.cartItemId}
-                      className="rounded-xl bg-[#070312]/80 border border-white/10 p-3 space-y-1"
-                    >
-                      <div className="flex justify-between gap-2 text-sm font-bold text-white">
-                        <span>
-                          {item.name} ×{item.quantity}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#00D4FF]">
-                        {item.colours} • {item.size}
-                      </p>
-                      <p className="text-xs font-bold text-[#00FF9D]">
-                        {settings.currencySymbol || 'AU$'}
-                        {resolveItemNumericPrice(item).toFixed(2)}
-                        {item.isCustom ? ' (Custom Creation)' : ''}
-                      </p>
-                      {item.isCustom && item.customSpec && (
-                        <p className="text-xs text-[#E9D5FF]/85 pt-1 border-t border-white/10">
-                          <strong className="text-[#FF6FB5]">Custom details:</strong>{' '}
-                          {item.customSpec.description}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-display font-extrabold uppercase text-sm tracking-wider text-[#FFD166]">
+                    Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} items)
+                  </h4>
+                  <span className="text-[11px] text-[#E9D5FF]/70">
+                    Adjust qty anytime
+                  </span>
                 </div>
+
+                {cart.length === 0 ? (
+                  <div className="rounded-2xl bg-[#070312]/80 border border-white/10 p-5 text-center space-y-3">
+                    <p className="text-sm text-[#E9D5FF]">Your cart is now empty.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onNavigate('home', { category: 'all', scrollToShop: true });
+                      }}
+                      className="btn-neon-primary text-xs px-5 py-2 min-h-[40px]"
+                    >
+                      Browse Creations
+                    </button>
+                  </div>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto space-y-2.5 pr-1">
+                    {cart.map((item) => {
+                      const unitPrice = resolveItemNumericPrice(item);
+                      const lineTotal = unitPrice * item.quantity;
+                      return (
+                        <div
+                          key={item.cartItemId}
+                          className="rounded-xl bg-[#070312]/80 border border-white/10 p-3 space-y-2"
+                        >
+                          <div className="flex justify-between items-start gap-2 text-sm font-bold text-white">
+                            <span className="leading-snug">{item.name}</span>
+                            <span className="text-[#00FF9D] tabular-nums shrink-0">
+                              {settings.currencySymbol || 'AU$'}
+                              {lineTotal.toFixed(2)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#00D4FF] truncate">
+                            {item.colours} • {item.size}
+                            {item.isCustom ? ' · Custom' : ''}
+                          </p>
+                          {item.isCustom && item.customSpec && (
+                            <p className="text-xs text-[#E9D5FF]/85 pt-1 border-t border-white/10 line-clamp-2">
+                              <strong className="text-[#FF6FB5]">Vision:</strong>{' '}
+                              {item.customSpec.description}
+                            </p>
+                          )}
+                          <div className="flex items-center justify-between pt-1">
+                            <div className="inline-flex items-center gap-1 rounded-full bg-white/5 border border-white/15 p-0.5">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateCartQty(item.cartItemId, -1)}
+                                aria-label={`Decrease quantity for ${item.name}`}
+                                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-6 text-center text-xs font-black text-white tabular-nums">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateCartQty(item.cartItemId, 1)}
+                                aria-label={`Increase quantity for ${item.name}`}
+                                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveCartItem(item.cartItemId)}
+                              aria-label={`Remove ${item.name} from checkout`}
+                              className="inline-flex items-center gap-1 text-[11px] text-[#FF6FB5] hover:text-white cursor-pointer px-2 py-1 rounded-full hover:bg-[#FF2E9A]/15"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-4 pt-3 border-t border-white/10">
+              <div className="space-y-3.5 pt-3 border-t border-white/10">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
                     Order Total ({checkoutCurrencyCode})
@@ -996,6 +1195,17 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     {totalInfo.label}
                   </span>
                 </div>
+
+                {/* Inline Checkout Error right above PayPal buttons so mobile & desktop users see it immediately */}
+                {checkoutError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-[#FF2E9A]/20 border border-[#FF2E9A] px-3.5 py-2.5 text-xs sm:text-sm text-white flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-[#FF6FB5] shrink-0 mt-0.5" />
+                    <span>{checkoutError}</span>
+                  </div>
+                )}
 
                 {cart.length === 0 ? (
                   <div className="rounded-2xl bg-white/5 border border-white/15 p-4 text-center text-xs text-[#E9D5FF]">
@@ -1012,6 +1222,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     currencyCode={checkoutCurrencyCode}
                     mode={paypalConfig.mode}
                     cart={cart}
+                    resolveItemPrice={resolveItemNumericPrice}
                     customerName={customerName}
                     customerEmail={customerEmail}
                     customerPhone={customerPhone}
@@ -1022,7 +1233,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     onPaymentCaptured={handlePayPalPaymentCaptured}
                   />
                 ) : (
-                  <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/65 p-4 space-y-2 text-left">
+                  <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/65 p-4 space-y-2.5 text-left">
                     <div className="flex items-center gap-2">
                       <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs">
                         PayPal
@@ -1032,9 +1243,17 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                       </span>
                     </div>
                     <p className="text-xs text-[#E9D5FF] leading-relaxed">
-                      PayPal could not verify the merchant credentials right now.
-                      Please reload checkout or verify your PayPal credentials.
+                      PayPal could not verify the merchant connection right now. Tap
+                      below to retry.
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setConfigRetryNonce((n) => n + 1)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded-full bg-white/15 hover:bg-white/25 text-white font-display font-bold uppercase tracking-wider text-[11px] cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Retry PayPal Connection
+                    </button>
                   </div>
                 )}
               </div>
@@ -1051,11 +1270,11 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        className="fixed inset-0 z-50 bg-[#04010C]/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-[#04010C]/90 backdrop-blur-md flex items-start justify-center p-4 sm:p-6 overflow-y-auto"
         onClick={onClose}
       >
         <div
-          className="cosmic-panel w-full max-w-xl p-7 sm:p-10 text-center space-y-6 border-[#00FF9D]/70 shadow-[0_0_65px_rgba(0,255,157,0.3),0_0_55px_rgba(255,46,154,0.28)]"
+          className="cosmic-panel w-full max-w-xl my-auto p-7 sm:p-10 text-center space-y-6 border-[#00FF9D]/70 shadow-[0_0_65px_rgba(0,255,157,0.3),0_0_55px_rgba(255,46,154,0.28)]"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex flex-col items-center gap-4">

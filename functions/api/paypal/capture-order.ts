@@ -89,19 +89,24 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       }>;
     };
 
-    if (!ppRes.ok || ppData.status !== 'COMPLETED') {
+    const unit = ppData.purchase_units?.[0];
+    const capture = unit?.payments?.captures?.[0];
+    if (
+      !ppRes.ok ||
+      ppData.status !== 'COMPLETED' ||
+      capture?.status === 'DECLINED' ||
+      capture?.status === 'FAILED'
+    ) {
       return Response.json(
         {
           error:
             ppData.message ||
-            `PayPal payment was not completed (status: ${ppData.status || 'unknown'}).`,
+            `PayPal payment was not completed (status: ${capture?.status || ppData.status || 'unknown'}).`,
         },
         { status: 402 },
       );
     }
 
-    const unit = ppData.purchase_units?.[0];
-    const capture = unit?.payments?.captures?.[0];
     const captureId = capture?.id || ppData.id || paypalOrderId;
     const capturedAmount = capture?.amount?.value || '';
     const capturedCurrency = capture?.amount?.currency_code || 'AUD';

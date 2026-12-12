@@ -902,12 +902,23 @@ async function createApp() {
         const serverProd =
           !isCustomItem && productId ? serverProductMap.get(productId) : undefined;
 
+        if (serverProd && serverProd.inStock === false) {
+          const soldName = String(serverProd.name || raw.name || 'This item').trim();
+          res.status(400).json({
+            error: `"${soldName}" is currently sold out. Please remove it from your cart to continue.`,
+          });
+          return;
+        }
+
         let unitCents: number | null = null;
         if (isCustomItem) {
           // Authoritative custom creation pricing tiers enforced on server
           const sizeKey = String(raw.size || '').trim().toLowerCase();
-          unitCents =
-            sizeKey === 'small' ? 4500 : sizeKey === 'large' ? 6500 : 5500;
+          unitCents = sizeKey.includes('small')
+            ? 4500
+            : sizeKey.includes('large')
+              ? 6500
+              : 5500;
         } else {
           // Authoritative price: always prefer persisted server product price when present
           const authoritativeRawPrice =
@@ -931,6 +942,21 @@ async function createApp() {
           .trim()
           .slice(0, 120);
 
+        const rawCustomSpec =
+          raw.customSpec && typeof raw.customSpec === 'object'
+            ? (raw.customSpec as Record<string, unknown>)
+            : null;
+        const customDescription = isCustomItem
+          ? String(rawCustomSpec?.description || raw.customDescription || '')
+              .trim()
+              .slice(0, 1500)
+          : '';
+        const budgetOrDate = isCustomItem
+          ? String(rawCustomSpec?.budgetOrDate || raw.budgetOrDate || '')
+              .trim()
+              .slice(0, 160)
+          : '';
+
         paypalLineItems.push({
           name: itemName,
           quantity: String(qty),
@@ -946,8 +972,8 @@ async function createApp() {
           price: `${settingsSymbol}${unitStr}`,
           quantity: qty,
           isCustom: isCustomItem,
-          customDescription: '',
-          budgetOrDate: '',
+          customDescription,
+          budgetOrDate,
         });
       }
 
@@ -1062,7 +1088,7 @@ async function createApp() {
           captureId: String(alreadyCaptured.paypalCaptureId || paypalOrderId),
           payerEmail: String(alreadyCaptured.paypalPayerEmail || ''),
           amount: String(alreadyCaptured.paidAmount || ''),
-          currencyCode: String(alreadyCaptured.paidCurrency || 'NZD'),
+          currencyCode: String(alreadyCaptured.paidCurrency || 'AUD'),
           paidAt: String(alreadyCaptured.paidAt || ''),
         });
         return;
@@ -1100,24 +1126,29 @@ async function createApp() {
         }>;
       };
 
-      if (!capRes.ok || capJson.status !== 'COMPLETED') {
+      const unit = capJson.purchase_units?.[0];
+      const capture = unit?.payments?.captures?.[0];
+      if (
+        !capRes.ok ||
+        capJson.status !== 'COMPLETED' ||
+        capture?.status === 'DECLINED' ||
+        capture?.status === 'FAILED'
+      ) {
         res.status(402).json({
           error:
             capJson.details?.[0]?.description ||
             capJson.message ||
-            `PayPal payment was not completed (status: ${capJson.status || 'unknown'}).`,
+            `PayPal payment was not completed (status: ${capture?.status || capJson.status || 'unknown'}).`,
         });
         return;
       }
 
-      const unit = capJson.purchase_units?.[0];
-      const capture = unit?.payments?.captures?.[0];
       const captureId = capture?.id || capJson.id || paypalOrderId;
       const pending = pendingPayPalCheckouts.get(paypalOrderId);
 
       const capturedAmount = capture?.amount?.value || pending?.totalStr || '';
       const capturedCurrency =
-        capture?.amount?.currency_code || pending?.currencyCode || 'NZD';
+        capture?.amount?.currency_code || pending?.currencyCode || 'AUD';
 
       if (pending && capturedAmount && capturedAmount !== pending.totalStr) {
         res.status(409).json({
@@ -1134,6 +1165,9 @@ async function createApp() {
         `TDW-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
       const payerEmail = capJson.payer?.email_address || '';
       const paidAt = new Date().toISOString();
+      const hasCustomItems = Boolean(
+        pending?.items?.some((it) => Boolean(it.isCustom)),
+      );
 
       const savedOrder = await withStoreLock(async () => {
         const store = await readStoreData();
@@ -1159,7 +1193,7 @@ async function createApp() {
             String(req.body?.deliveryAddress || '').trim().slice(0, 400),
           notes:
             pending?.notes || String(req.body?.notes || '').trim().slice(0, 2000),
-          hasCustomItems: false,
+          hasCustomItems,
           paymentMode: 'paypal',
           paymentStatus: 'paid',
           paypalOrderId,

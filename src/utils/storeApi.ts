@@ -849,6 +849,10 @@ export async function createPayPalOrder(payload: {
     price: string;
     quantity: number;
     isCustom: boolean;
+    customSpec?: {
+      description?: string;
+      budgetOrDate?: string;
+    };
   }>;
 }): Promise<{
   ok: boolean;
