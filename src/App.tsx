@@ -4,6 +4,7 @@ import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from './data/defaults';
 import {
   loadAdminStore,
   loadPublicStore,
+  readSyncedLocalStore,
   subscribeStoreSync,
 } from './utils/storeApi';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -179,6 +180,11 @@ function StorefrontApp() {
   const handleProductsChange = useCallback((nextProducts: Product[]) => {
     setProducts(nextProducts);
     setCart((prevCart) => syncCartWithProducts(prevCart, nextProducts));
+    const validIds = new Set(nextProducts.map((p) => p.id));
+    setWishlistIds((prevIds) => {
+      const filtered = prevIds.filter((id) => validIds.has(id));
+      return filtered.length === prevIds.length ? prevIds : filtered;
+    });
   }, []);
 
   // Update browser tab title & listen for Back/Forward navigation
@@ -266,12 +272,25 @@ function StorefrontApp() {
     };
   }, [handleProductsChange]);
 
-  // Real-time cross-tab sync so Admin edits update other open storefront tabs instantly
+  // Real-time cross-tab & same-tab sync so Admin edits update all storefront views instantly
   useEffect(() => {
-    return subscribeStoreSync({
+    const unsubscribe = subscribeStoreSync({
       onProducts: (syncedProducts) => handleProductsChange(syncedProducts),
       onSettings: (syncedSettings) => setSettings(syncedSettings),
     });
+
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      const latest = readSyncedLocalStore();
+      if (latest.products) handleProductsChange(latest.products);
+      if (latest.settings) setSettings(latest.settings);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [handleProductsChange]);
 
   // Load private Admin data ONLY when unlocked and opening Admin Panel

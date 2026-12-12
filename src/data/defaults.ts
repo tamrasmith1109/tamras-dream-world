@@ -287,11 +287,31 @@ export const TESTIMONIALS = [
   },
 ];
 
+export function normalizeProductPrice(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  // Strip common currency prefixes/symbols & commas if user typed "$45" or "NZ$45.5"
+  const stripped = trimmed
+    .replace(/^(NZ\$|AU\$|A\$|US\$|NZD|AUD|USD|\$|£|€)\s*/i, '')
+    .replace(/,/g, '')
+    .trim();
+  if (!stripped) return '';
+  // If purely numeric (e.g. "45", "45.5", "45.00"), normalize to 2 decimal places
+  if (/^\d+(\.\d+)?$/.test(stripped)) {
+    const num = Number(stripped);
+    if (Number.isFinite(num) && num > 0) {
+      return num.toFixed(2);
+    }
+    return '';
+  }
+  return trimmed.slice(0, 40);
+}
+
 export function formatProductPrice(
   price: string,
   settings: StoreSettings,
 ): { label: string; numeric: number | null; isComingSoon: boolean } {
-  const cleaned = (price || '').trim();
+  const cleaned = normalizeProductPrice(price);
   if (!settings.enableRealPrices || !cleaned) {
     return { label: 'Price Coming Soon', numeric: null, isComingSoon: true };
   }

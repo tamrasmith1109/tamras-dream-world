@@ -1,4 +1,8 @@
-import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS } from '../data/defaults';
+import {
+  DEFAULT_PRODUCTS,
+  DEFAULT_SETTINGS,
+  normalizeProductPrice,
+} from '../data/defaults';
 import type {
   MessageRecord,
   OrderRecord,
@@ -134,18 +138,25 @@ function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
 }
 
 const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v5_webp_sync';
+const PRICE_SYNC_MIGRATION_KEY = 'tdw_price_sync_migration_v1';
 const SYNC_CHANNEL_NAME = 'tdw_store_sync_v1';
+const SYNC_DOM_EVENT = 'tdw:store-sync';
 
 /**
  * Keeps Tam's custom photo uploads (data:image/... or https://...) and all edited
  * text/prices intact while automatically refreshing bundled Vite /assets/* URLs
- * whenever the site is rebuilt (for example after converting JPGs to fast WebP).
+ * and normalizing every product price to a consistent format so Admin & Homepage match.
  */
 function refreshStaticAssetUrls(list: Product[]): Product[] {
   const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
   return list.map((p) => {
     const def = defaultMap.get(p.id);
-    if (!def) return p;
+    const normalizedPrice = normalizeProductPrice(p.price || '');
+    if (!def) {
+      return normalizedPrice === (p.price || '')
+        ? p
+        : { ...p, price: normalizedPrice };
+    }
     const isBundledAsset =
       !p.imageUrl ||
       p.imageUrl.startsWith('/assets/') ||
@@ -153,6 +164,7 @@ function refreshStaticAssetUrls(list: Product[]): Product[] {
     const nextImageUrl = isBundledAsset ? def.imageUrl : p.imageUrl;
     if (
       nextImageUrl === p.imageUrl &&
+      normalizedPrice === (p.price || '') &&
       p.colourTags?.length &&
       p.imageAltText
     ) {
@@ -160,12 +172,44 @@ function refreshStaticAssetUrls(list: Product[]): Product[] {
     }
     return {
       ...p,
+      price: normalizedPrice,
       imageUrl: nextImageUrl,
       colourTags: p.colourTags?.length ? p.colourTags : def.colourTags,
       imageAltText: p.imageAltText || def.imageAltText,
       productNumber: p.productNumber ?? def.productNumber,
     };
   });
+}
+
+function reconcileStorePricing(
+  rawProducts: Product[],
+  rawSettings: StoreSettings,
+): { products: Product[]; settings: StoreSettings } {
+  const products = refreshStaticAssetUrls(rawProducts);
+  let settings = normalizeSettings(rawSettings);
+
+  // One-time migration for returning browsers that previously had prices entered in Admin
+  // while the old default `enableRealPrices: false` hid them on the Homepage.
+  let migrated = false;
+  try {
+    migrated = localStorage.getItem(PRICE_SYNC_MIGRATION_KEY) === '1';
+  } catch {
+    migrated = true;
+  }
+
+  const hasAnyEnteredPrice = products.some((p) => Boolean((p.price || '').trim()));
+  if (!migrated) {
+    if (!settings.enableRealPrices && hasAnyEnteredPrice) {
+      settings = { ...settings, enableRealPrices: true };
+    }
+    try {
+      localStorage.setItem(PRICE_SYNC_MIGRATION_KEY, '1');
+    } catch {
+      // ignore
+    }
+  }
+
+  return { products, settings };
 }
 
 function mergeCatalogRelease(existing: Product[] | null): Product[] {
@@ -201,8 +245,11 @@ function mergeCatalogRelease(existing: Product[] | null): Product[] {
 }
 
 function broadcastStoreUpdate(
-  type: 'products' | 'settings',
-  payload: Product[] | StoreSettings,
+  type: 'products' | 'settings' | 'sync_all',
+  payload:
+    | Product[]
+    | StoreSettings
+    | { products: Product[]; settings: StoreSettings },
 ): void {
   try {
     if (typeof BroadcastChannel !== 'undefined') {
@@ -213,6 +260,34 @@ function broadcastStoreUpdate(
   } catch {
     // Ignore BroadcastChannel errors in restricted contexts
   }
+
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(SYNC_DOM_EVENT, { detail: { type, payload } }),
+      );
+    }
+  } catch {
+    // Ignore custom event errors
+  }
+}
+
+export function readSyncedLocalStore(): {
+  products: Product[] | null;
+  settings: StoreSettings | null;
+} {
+  const localProducts = readLocal<Product[] | null>(LS_KEYS.products, null);
+  const localSettings = readLocal<Partial<StoreSettings> | null>(
+    LS_KEYS.settings,
+    null,
+  );
+  return {
+    products:
+      localProducts && localProducts.length > 0
+        ? refreshStaticAssetUrls(localProducts)
+        : null,
+    settings: localSettings ? normalizeSettings(localSettings) : null,
+  };
 }
 
 export function subscribeStoreSync(handlers: {
@@ -221,31 +296,56 @@ export function subscribeStoreSync(handlers: {
 }): () => void {
   let channel: BroadcastChannel | null = null;
 
+  const applyMessage = (msg: { type?: string; payload?: unknown } | null) => {
+    if (!msg) return;
+    if (
+      msg.type === 'sync_all' &&
+      msg.payload &&
+      typeof msg.payload === 'object'
+    ) {
+      const bundle = msg.payload as {
+        products?: unknown;
+        settings?: unknown;
+      };
+      if (Array.isArray(bundle.products)) {
+        handlers.onProducts(refreshStaticAssetUrls(bundle.products as Product[]));
+      }
+      if (bundle.settings && typeof bundle.settings === 'object') {
+        handlers.onSettings(
+          normalizeSettings(bundle.settings as Partial<StoreSettings>),
+        );
+      }
+    } else if (msg.type === 'products' && Array.isArray(msg.payload)) {
+      handlers.onProducts(refreshStaticAssetUrls(msg.payload as Product[]));
+    } else if (
+      msg.type === 'settings' &&
+      msg.payload &&
+      typeof msg.payload === 'object'
+    ) {
+      handlers.onSettings(
+        normalizeSettings(msg.payload as Partial<StoreSettings>),
+      );
+    }
+  };
+
   try {
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
       channel.onmessage = (event: MessageEvent) => {
-        const msg = event.data as {
-          type?: string;
-          payload?: unknown;
-        } | null;
-        if (!msg) return;
-        if (msg.type === 'products' && Array.isArray(msg.payload)) {
-          handlers.onProducts(refreshStaticAssetUrls(msg.payload as Product[]));
-        } else if (
-          msg.type === 'settings' &&
-          msg.payload &&
-          typeof msg.payload === 'object'
-        ) {
-          handlers.onSettings(
-            normalizeSettings(msg.payload as Partial<StoreSettings>),
-          );
-        }
+        applyMessage(event.data as { type?: string; payload?: unknown } | null);
       };
     }
   } catch {
     channel = null;
   }
+
+  const onDomSync = (event: Event) => {
+    const customEvent = event as CustomEvent<{
+      type?: string;
+      payload?: unknown;
+    }>;
+    applyMessage(customEvent.detail || null);
+  };
 
   const onStorage = (e: StorageEvent) => {
     if (e.key === LS_KEYS.products && e.newValue) {
@@ -270,9 +370,11 @@ export function subscribeStoreSync(handlers: {
   };
 
   window.addEventListener('storage', onStorage);
+  window.addEventListener(SYNC_DOM_EVENT, onDomSync);
 
   return () => {
     window.removeEventListener('storage', onStorage);
+    window.removeEventListener(SYNC_DOM_EVENT, onDomSync);
     if (channel) {
       try {
         channel.close();
@@ -292,27 +394,31 @@ export async function loadPublicStore(): Promise<{
 
   const res = await fetchJsonSafe('/api/store/public');
   if (res.ok && res.data) {
-    const serverProducts = Array.isArray(res.data.products)
-      ? (res.data.products as Product[])
-      : null;
+    const serverProducts =
+      Array.isArray(res.data.products) && res.data.products.length > 0
+        ? (res.data.products as Product[])
+        : null;
     const serverSettings =
       res.data.settings && typeof res.data.settings === 'object'
         ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
         : null;
 
-    const products = mergeCatalogRelease(serverProducts || localProducts);
-    const settings = serverSettings || normalizeSettings(localSettings);
-    writeLocal(LS_KEYS.products, products);
-    writeLocal(LS_KEYS.settings, settings);
-    return { products, settings };
+    const mergedProducts = mergeCatalogRelease(serverProducts || localProducts);
+    const mergedSettings = serverSettings || normalizeSettings(localSettings);
+    const reconciled = reconcileStorePricing(mergedProducts, mergedSettings);
+    writeLocal(LS_KEYS.products, reconciled.products);
+    writeLocal(LS_KEYS.settings, reconciled.settings);
+    return reconciled;
   }
 
-  const products = mergeCatalogRelease(localProducts);
-  writeLocal(LS_KEYS.products, products);
-  return {
-    products,
-    settings: normalizeSettings(localSettings),
-  };
+  const mergedProducts = mergeCatalogRelease(localProducts);
+  const reconciled = reconcileStorePricing(
+    mergedProducts,
+    normalizeSettings(localSettings),
+  );
+  writeLocal(LS_KEYS.products, reconciled.products);
+  writeLocal(LS_KEYS.settings, reconciled.settings);
+  return reconciled;
 }
 
 export async function loadAdminStore(token: string): Promise<{
@@ -327,15 +433,17 @@ export async function loadAdminStore(token: string): Promise<{
   });
 
   if (res.ok && res.data) {
-    const products = mergeCatalogRelease(
-      Array.isArray(res.data.products)
+    const serverProducts =
+      Array.isArray(res.data.products) && res.data.products.length > 0
         ? (res.data.products as Product[])
-        : readLocal<Product[] | null>(LS_KEYS.products, null),
-    );
-    const settings =
+        : readLocal<Product[] | null>(LS_KEYS.products, null);
+    const mergedProducts = mergeCatalogRelease(serverProducts);
+    const mergedSettings =
       res.data.settings && typeof res.data.settings === 'object'
         ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
         : normalizeSettings(readLocal<StoreSettings | null>(LS_KEYS.settings, null));
+    const reconciled = reconcileStorePricing(mergedProducts, mergedSettings);
+
     const orders = Array.isArray(res.data.orders)
       ? (res.data.orders as OrderRecord[])
       : [];
@@ -346,23 +454,34 @@ export async function loadAdminStore(token: string): Promise<{
       ? (res.data.subscribers as SubscriberRecord[])
       : [];
 
-    writeLocal(LS_KEYS.products, products);
-    writeLocal(LS_KEYS.settings, settings);
+    writeLocal(LS_KEYS.products, reconciled.products);
+    writeLocal(LS_KEYS.settings, reconciled.settings);
     writeLocal(LS_KEYS.orders, orders);
     writeLocal(LS_KEYS.messages, messages);
     writeLocal(LS_KEYS.subscribers, subscribers);
-    return { products, settings, orders, messages, subscribers };
+    return {
+      products: reconciled.products,
+      settings: reconciled.settings,
+      orders,
+      messages,
+      subscribers,
+    };
   }
 
-  const products = mergeCatalogRelease(
+  const mergedProducts = mergeCatalogRelease(
     readLocal<Product[] | null>(LS_KEYS.products, null),
   );
-  writeLocal(LS_KEYS.products, products);
-  return {
-    products,
-    settings: normalizeSettings(
+  const reconciled = reconcileStorePricing(
+    mergedProducts,
+    normalizeSettings(
       readLocal<Partial<StoreSettings> | null>(LS_KEYS.settings, null),
     ),
+  );
+  writeLocal(LS_KEYS.products, reconciled.products);
+  writeLocal(LS_KEYS.settings, reconciled.settings);
+  return {
+    products: reconciled.products,
+    settings: reconciled.settings,
     orders: readLocal<OrderRecord[]>(LS_KEYS.orders, []),
     messages: readLocal<MessageRecord[]>(LS_KEYS.messages, []),
     subscribers: readLocal<SubscriberRecord[]>(LS_KEYS.subscribers, []),
@@ -373,34 +492,80 @@ export async function saveAdminProducts(
   token: string,
   products: Product[],
 ): Promise<Product[]> {
-  writeLocal(LS_KEYS.products, products);
-  broadcastStoreUpdate('products', products);
+  const normalized = refreshStaticAssetUrls(products);
+  writeLocal(LS_KEYS.products, normalized);
+  broadcastStoreUpdate('products', normalized);
   await fetchJsonSafe('/api/store/admin/products', {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ products }),
+    body: JSON.stringify({ products: normalized }),
   });
-  return products;
+  return normalized;
 }
 
 export async function saveAdminSettings(
   token: string,
   settings: StoreSettings,
 ): Promise<StoreSettings> {
-  writeLocal(LS_KEYS.settings, settings);
-  broadcastStoreUpdate('settings', settings);
+  const normalized = normalizeSettings(settings);
+  writeLocal(LS_KEYS.settings, normalized);
+  broadcastStoreUpdate('settings', normalized);
   await fetchJsonSafe('/api/store/admin/settings', {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ settings }),
+    body: JSON.stringify({ settings: normalized }),
   });
-  return settings;
+  return normalized;
+}
+
+/**
+ * Atomically copies and syncs every Admin product (price, photo, title, description,
+ * colours, size, materials, stock) and storefront pricing settings straight to the
+ * Homepage, Product Details, Search, Wishlist, Cart, localStorage, open browser tabs,
+ * and backend API so Admin and Storefront are always 100% identical.
+ */
+export async function syncAllProductsToStorefront(
+  token: string,
+  products: Product[],
+  settings: StoreSettings,
+): Promise<{ products: Product[]; settings: StoreSettings; serverSynced: boolean }> {
+  const normalizedProducts = refreshStaticAssetUrls(products).map((p) => ({
+    ...p,
+    price: normalizeProductPrice(p.price || ''),
+    updatedAt: p.updatedAt || new Date().toISOString(),
+  }));
+  const normalizedSettings = normalizeSettings(settings);
+
+  writeLocal(LS_KEYS.products, normalizedProducts);
+  writeLocal(LS_KEYS.settings, normalizedSettings);
+  broadcastStoreUpdate('sync_all', {
+    products: normalizedProducts,
+    settings: normalizedSettings,
+  });
+
+  const syncRes = await fetchJsonSafe('/api/store/admin/sync', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      products: normalizedProducts,
+      settings: normalizedSettings,
+    }),
+  });
+
+  return {
+    products: normalizedProducts,
+    settings: normalizedSettings,
+    serverSynced: Boolean(syncRes.ok),
+  };
 }
 
 export async function submitOrder(

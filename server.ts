@@ -362,9 +362,21 @@ async function readStoreData(): Promise<PersistedStoreData> {
   }
 }
 
+let storeMutationQueue: Promise<unknown> = Promise.resolve();
+
+function withStoreLock<T>(task: () => Promise<T>): Promise<T> {
+  const next = storeMutationQueue.then(task, task);
+  storeMutationQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 async function writeStoreData(data: PersistedStoreData): Promise<void> {
   await fs.mkdir(DATA_DIR, {recursive: true});
-  const tmpFile = `${STORE_FILE}.${Date.now()}.tmp`;
+  const nonce = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const tmpFile = `${STORE_FILE}.${nonce}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(data, null, 2), 'utf8');
   await fs.rename(tmpFile, STORE_FILE);
 }
@@ -641,10 +653,13 @@ async function createApp() {
       res.status(400).json({error: 'Products array required.'});
       return;
     }
-    const store = await readStoreData();
-    store.products = req.body.products.slice(0, 200);
-    await writeStoreData(store);
-    res.json({ok: true, products: store.products});
+    const products = await withStoreLock(async () => {
+      const store = await readStoreData();
+      store.products = req.body.products.slice(0, 200);
+      await writeStoreData(store);
+      return store.products;
+    });
+    res.json({ok: true, products});
   });
 
   // Admin: Save store settings
@@ -657,13 +672,43 @@ async function createApp() {
       res.status(400).json({error: 'Settings object required.'});
       return;
     }
-    const store = await readStoreData();
-    store.settings = {
-      ...req.body.settings,
-      updatedAt: new Date().toISOString(),
-    };
-    await writeStoreData(store);
-    res.json({ok: true, settings: store.settings});
+    const settings = await withStoreLock(async () => {
+      const store = await readStoreData();
+      store.settings = {
+        ...req.body.settings,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeStoreData(store);
+      return store.settings;
+    });
+    res.json({ok: true, settings});
+  });
+
+  // Admin: Atomically sync both products & settings together in one lock
+  app.put('/api/store/admin/sync', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin passcode required.'});
+      return;
+    }
+    if (!Array.isArray(req.body?.products)) {
+      res.status(400).json({error: 'Products array required.'});
+      return;
+    }
+    if (!req.body?.settings || typeof req.body.settings !== 'object') {
+      res.status(400).json({error: 'Settings object required.'});
+      return;
+    }
+    const result = await withStoreLock(async () => {
+      const store = await readStoreData();
+      store.products = req.body.products.slice(0, 200);
+      store.settings = {
+        ...req.body.settings,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeStoreData(store);
+      return {products: store.products, settings: store.settings};
+    });
+    res.json({ok: true, products: result.products, settings: result.settings});
   });
 
   // Admin: Update or delete an order

@@ -25,6 +25,7 @@ import {
   Save,
   Image as ImageIcon,
 } from 'lucide-react';
+import { formatProductPrice, normalizeProductPrice } from '../data/defaults';
 import { compressImageFile } from '../utils/imageCompress';
 import {
   deleteAdminMessage,
@@ -32,6 +33,7 @@ import {
   lockAdminSession,
   saveAdminProducts,
   saveAdminSettings,
+  syncAllProductsToStorefront,
   updateAdminMessage,
   updateAdminOrder,
   verifyKeypadPasscode,
@@ -148,10 +150,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [enableRealPricesDraft, setEnableRealPricesDraft] = useState(
     settings.enableRealPrices,
   );
+  const [userToggledPriceMode, setUserToggledPriceMode] = useState(false);
   const [currencyDraft, setCurrencyDraft] = useState(
     settings.currencySymbol || '$',
   );
   const [savingPrices, setSavingPrices] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
 
   // Store Settings drafts
   const [settingsDraft, setSettingsDraft] = useState<StoreSettings>(settings);
@@ -173,6 +178,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   useEffect(() => {
     setSettingsDraft(settings);
     setEnableRealPricesDraft(settings.enableRealPrices);
+    setUserToggledPriceMode(false);
     setCurrencyDraft(settings.currencySymbol || '$');
     if (settings.domain) setCfDomain(settings.domain);
   }, [settings]);
@@ -350,7 +356,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         form.imageAltText.trim().slice(0, 300) ||
         existingProd?.imageAltText ||
         `${form.name.trim()} — ${coloursClean}`,
-      price: form.price.trim().slice(0, 40),
+      price: normalizeProductPrice(form.price),
       featured: form.featured,
       inStock: form.inStock,
       updatedAt: new Date().toISOString(),
@@ -410,33 +416,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const updatedProduct = buildProductFromForm(cardDraft, existingProd);
     const nextList = products.map((p) => (p.id === prodId ? updatedProduct : p));
 
-    // Optimistically sync to storefront immediately
-    onProductsChange(nextList);
+    // If Tam entered a real price while Coming Soon Mode was on, auto-enable live
+    // pricing so the edited price matches immediately on the Homepage & Product Details
+    // (products with blank prices still show "Price Coming Soon").
+    const nextSettings: StoreSettings =
+      Boolean(updatedProduct.price.trim()) && !settings.enableRealPrices
+        ? { ...settings, enableRealPrices: true }
+        : settings;
 
-    // If Tam entered a real price while Real Prices mode was off, auto-enable live
-    // price display so the edited price shows immediately on the matching Shop card
-    // (products without a price still show "Price Coming Soon").
-    const shouldEnableRealPrices =
-      Boolean(updatedProduct.price.trim()) && !settings.enableRealPrices;
-    if (shouldEnableRealPrices) {
-      const nextSettings: StoreSettings = {
-        ...settings,
-        enableRealPrices: true,
-      };
+    // Optimistically sync both products & settings straight to Homepage, Cart & Wishlist
+    onProductsChange(nextList);
+    if (nextSettings !== settings) {
       onSettingsChange(nextSettings);
-      await Promise.all([
-        saveAdminProducts(adminToken, nextList),
-        saveAdminSettings(adminToken, nextSettings),
-      ]);
-    } else {
-      await saveAdminProducts(adminToken, nextList);
     }
+
+    const synced = await syncAllProductsToStorefront(
+      adminToken,
+      nextList,
+      nextSettings,
+    );
+    onProductsChange(synced.products);
+    onSettingsChange(synced.settings);
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
     setSavingCardId(null);
     setExpandedProductId(null);
     setCardDraft(null);
     setConfirmDeleteId(null);
-    showToast(`Saved "${updatedProduct.name}" — synced live to the Shop!`);
+    showToast(`Saved "${updatedProduct.name}" — synced live to Homepage!`);
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -457,74 +464,156 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       ? products.map((p) => (p.id === nextProduct.id ? nextProduct : p))
       : [nextProduct, ...products];
 
-    onProductsChange(nextList);
+    const nextSettings: StoreSettings =
+      Boolean(nextProduct.price.trim()) && !settings.enableRealPrices
+        ? { ...settings, enableRealPrices: true }
+        : settings;
 
-    const shouldEnableRealPrices =
-      Boolean(nextProduct.price.trim()) && !settings.enableRealPrices;
-    if (shouldEnableRealPrices) {
-      const nextSettings: StoreSettings = {
-        ...settings,
-        enableRealPrices: true,
-      };
+    onProductsChange(nextList);
+    if (nextSettings !== settings) {
       onSettingsChange(nextSettings);
-      await Promise.all([
-        saveAdminProducts(adminToken, nextList),
-        saveAdminSettings(adminToken, nextSettings),
-      ]);
-    } else {
-      await saveAdminProducts(adminToken, nextList);
     }
+
+    const synced = await syncAllProductsToStorefront(
+      adminToken,
+      nextList,
+      nextSettings,
+    );
+    onProductsChange(synced.products);
+    onSettingsChange(synced.settings);
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
     setShowProductForm(false);
     setProductForm(EMPTY_PRODUCT_FORM);
     setSavingProduct(false);
     showToast(
       isEdit
-        ? 'Product updated & synced live to the Shop!'
-        : 'New product published live to the Shop!',
+        ? 'Product updated & synced live to the Homepage!'
+        : 'New product published & synced live to the Homepage!',
     );
   };
 
   const handleDeleteProduct = async (productId: string) => {
     const nextList = products.filter((p) => p.id !== productId);
-    const saved = await saveAdminProducts(adminToken, nextList);
-    onProductsChange(saved);
+    onProductsChange(nextList);
     if (expandedProductId === productId) {
       setExpandedProductId(null);
       setCardDraft(null);
     }
     setConfirmDeleteId(null);
-    showToast('Product removed from catalogue.');
+    const saved = await saveAdminProducts(adminToken, nextList);
+    onProductsChange(saved);
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    showToast('Product removed & synced with Homepage.');
   };
 
   const handleSaveAllPrices = async () => {
     setSavingPrices(true);
-    const nextSettings: StoreSettings = {
-      ...settingsDraft,
-      enableRealPrices: enableRealPricesDraft,
-      currencySymbol: (currencyDraft || '$').trim().slice(0, 5),
-    };
+    const nowIso = new Date().toISOString();
     const nextProducts = products.map((prod) => ({
       ...prod,
-      price: (priceDrafts[prod.id] || '').trim().slice(0, 40),
-      updatedAt: new Date().toISOString(),
+      price: normalizeProductPrice(priceDrafts[prod.id] ?? prod.price ?? ''),
+      updatedAt: nowIso,
     }));
 
-    const [savedSettings, savedProducts] = await Promise.all([
-      saveAdminSettings(adminToken, nextSettings),
-      saveAdminProducts(adminToken, nextProducts),
-    ]);
-    onSettingsChange(savedSettings);
-    onProductsChange(savedProducts);
+    const hasAnyEnteredPrice = nextProducts.some((p) => Boolean(p.price.trim()));
+    // If Tam entered prices without manually turning Coming Soon Mode ON, auto-enable
+    // live pricing so Homepage prices match Admin 100% immediately!
+    const resolvedEnableRealPrices = userToggledPriceMode
+      ? enableRealPricesDraft
+      : hasAnyEnteredPrice
+        ? true
+        : enableRealPricesDraft;
+
+    const nextSettings: StoreSettings = {
+      ...settings,
+      enableRealPrices: resolvedEnableRealPrices,
+      currencySymbol: (currencyDraft || '$').trim().slice(0, 5),
+    };
+
+    // Optimistic immediate sync to Homepage, Product Details, Search, Wishlist & Cart
+    onSettingsChange(nextSettings);
+    onProductsChange(nextProducts);
+
+    const synced = await syncAllProductsToStorefront(
+      adminToken,
+      nextProducts,
+      nextSettings,
+    );
+    onSettingsChange(synced.settings);
+    onProductsChange(synced.products);
+    setUserToggledPriceMode(false);
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     setSavingPrices(false);
-    showToast('All prices & storefront pricing mode saved!');
+
+    const pricedCount = synced.products.filter((p) => Boolean(p.price.trim())).length;
+    showToast(
+      synced.settings.enableRealPrices
+        ? `Synced ${pricedCount} live prices across Admin & Homepage!`
+        : 'Saved prices (currently hidden by Coming Soon Mode).',
+    );
+  };
+
+  const handleSyncAllToStorefront = async () => {
+    setSyncingAll(true);
+    const nowIso = new Date().toISOString();
+
+    // Include any open inline edits OR Quick Price Editor edits so nothing is left unsynced
+    const nextProducts = products.map((prod) => {
+      if (expandedProductId === prod.id && cardDraft && cardDraft.id === prod.id) {
+        return buildProductFromForm(cardDraft, prod);
+      }
+      const rawPrice =
+        activeTab === 'prices'
+          ? (priceDrafts[prod.id] ?? prod.price ?? '')
+          : prod.price ?? '';
+      return {
+        ...prod,
+        price: normalizeProductPrice(rawPrice),
+        updatedAt: nowIso,
+      };
+    });
+
+    const pricedCount = nextProducts.filter((p) => Boolean(p.price.trim())).length;
+    const nextSettings: StoreSettings = {
+      ...settings,
+      currencySymbol: (currencyDraft || settings.currencySymbol || '$')
+        .trim()
+        .slice(0, 5),
+      enableRealPrices: pricedCount > 0 ? true : settings.enableRealPrices,
+    };
+
+    // Push straight into storefront React state immediately
+    onSettingsChange(nextSettings);
+    onProductsChange(nextProducts);
+
+    const synced = await syncAllProductsToStorefront(
+      adminToken,
+      nextProducts,
+      nextSettings,
+    );
+    onSettingsChange(synced.settings);
+    onProductsChange(synced.products);
+    setEnableRealPricesDraft(synced.settings.enableRealPrices);
+    setUserToggledPriceMode(false);
+    setExpandedProductId(null);
+    setCardDraft(null);
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    setSyncingAll(false);
+
+    showToast(
+      `All ${synced.products.length} products (${pricedCount} priced) copied & synced live to Homepage!`,
+    );
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
     const nextSettings: StoreSettings = {
+      ...settings,
       ...settingsDraft,
+      // Preserve active pricing visibility so saving Store Settings never hides live prices
+      enableRealPrices: settings.enableRealPrices,
       tamEmail: (settingsDraft.tamEmail || '').trim().slice(0, 160),
       domain: (settingsDraft.domain || 'tamsdreamworld.com').trim().slice(0, 120),
       announcementText: (
@@ -535,6 +624,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       aboutStory: (settingsDraft.aboutStory || '').slice(0, 3000),
       currencySymbol: (settingsDraft.currencySymbol || '$').trim().slice(0, 5),
     };
+    onSettingsChange(nextSettings);
     const saved = await saveAdminSettings(adminToken, nextSettings);
     onSettingsChange(saved);
     setSavingSettings(false);
@@ -1065,22 +1155,56 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         Manage Shop Catalogue ({products.length})
                       </h3>
                       <p className="text-xs text-[#E9D5FF]">
-                        Add new pieces, swap photos, or edit specs. Changes reflect
-                        immediately in the Shop!
+                        Every product title, photo, description, and price here stays
+                        100% synced with the Homepage, Product Details, Search, and Cart.
+                        {lastSyncedAt ? ` (Last synced ${lastSyncedAt})` : ''}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProductForm(EMPTY_PRODUCT_FORM);
-                        setShowProductForm(true);
-                      }}
-                      className="btn-neon-green text-xs px-5 min-h-[42px]"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Add New Product
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={syncingAll}
+                        onClick={handleSyncAllToStorefront}
+                        className="btn-neon-outline text-xs px-4 min-h-[42px]"
+                      >
+                        <RefreshCw
+                          className={`w-4 h-4 ${syncingAll ? 'animate-spin' : ''}`}
+                        />
+                        {syncingAll ? 'Syncing...' : 'Sync All to Homepage'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProductForm(EMPTY_PRODUCT_FORM);
+                          setShowProductForm(true);
+                        }}
+                        className="btn-neon-green text-xs px-5 min-h-[42px]"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Add New Product
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Warning Banner if Coming Soon Mode is hiding entered prices on Homepage */}
+                  {!settings.enableRealPrices &&
+                    products.some((p) => Boolean((p.price || '').trim())) && (
+                      <div className="rounded-2xl bg-[#FFD166]/15 border border-[#FFD166] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-xs sm:text-sm text-[#FFF4D2]">
+                          <strong>Heads up:</strong> Coming Soon Mode is currently ON,
+                          so entered product prices are hidden on the Homepage. Click
+                          Sync to show all entered prices live right now.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={syncingAll}
+                          onClick={handleSyncAllToStorefront}
+                          className="shrink-0 px-4 py-2 rounded-full bg-[#00FF9D] text-[#070312] font-display font-black uppercase text-xs tracking-wider cursor-pointer"
+                        >
+                          Show Prices on Homepage Now
+                        </button>
+                      </div>
+                    )}
 
                   {showProductForm && (
                     <form
@@ -1340,11 +1464,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <p className="text-xs text-[#00D4FF] truncate">
                                   {prod.colours}
                                 </p>
-                                <p className="text-xs font-bold text-[#00FF9D] tabular-nums">
-                                  {prod.price
-                                    ? `${settings.currencySymbol}${prod.price}`
-                                    : 'Price Coming Soon'}
-                                </p>
+                                {(() => {
+                                  const livePrice = formatProductPrice(
+                                    prod.price,
+                                    settings,
+                                  );
+                                  const hasEnteredPrice = Boolean(
+                                    (prod.price || '').trim(),
+                                  );
+                                  const hiddenByComingSoon =
+                                    hasEnteredPrice && !settings.enableRealPrices;
+                                  return (
+                                    <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                                      <p
+                                        className={`text-xs font-bold tabular-nums ${
+                                          livePrice.isComingSoon
+                                            ? 'text-[#FFD166]'
+                                            : 'text-[#00FF9D]'
+                                        }`}
+                                      >
+                                        {livePrice.label}
+                                      </p>
+                                      {hiddenByComingSoon ? (
+                                        <span className="px-2 py-0.5 rounded-full bg-[#FFD166]/20 border border-[#FFD166]/70 text-[10px] font-display font-bold uppercase text-[#FFD166]">
+                                          Saved: {settings.currencySymbol}
+                                          {normalizeProductPrice(prod.price)} (Hidden)
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#7CF2C0]/80">
+                                          • Live on Homepage
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               {/* Dropdown Edit Menu Trigger */}
@@ -1456,6 +1609,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       placeholder="Blank = Price Coming Soon"
                                       className="cosmic-input text-sm"
                                     />
+                                    <p className="text-[11px] text-[#7CF2C0]">
+                                      Homepage will show:{' '}
+                                      <strong className="text-white">
+                                        {
+                                          formatProductPrice(cardDraft.price, {
+                                            ...settings,
+                                            enableRealPrices: true,
+                                          }).label
+                                        }
+                                      </strong>
+                                    </p>
                                   </div>
 
                                   <div className="space-y-1">
@@ -1749,7 +1913,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         Turn ON whenever Tam is ready to show live prices!
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <select
                         value={currencyDraft}
                         onChange={(e) => setCurrencyDraft(e.target.value)}
@@ -1764,72 +1928,138 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </select>
                       <button
                         type="button"
-                        onClick={() => setEnableRealPricesDraft((v) => !v)}
+                        onClick={() => {
+                          setUserToggledPriceMode(true);
+                          setEnableRealPricesDraft((v) => !v);
+                        }}
                         className={`px-5 py-2.5 rounded-full font-display font-black uppercase text-xs tracking-wider border cursor-pointer transition-all ${
                           enableRealPricesDraft
                             ? 'bg-[#00FF9D] text-[#070312] border-white shadow-[0_0_20px_rgba(0,255,157,0.6)]'
-                            : 'bg-white/10 text-[#E9D5FF] border-white/25'
+                            : 'bg-[#FFD166]/20 text-[#FFD166] border-[#FFD166]/60'
                         }`}
                       >
                         {enableRealPricesDraft
-                          ? 'Real Prices: ON'
+                          ? 'Live Prices: ON'
                           : 'Coming Soon Mode: ON'}
                       </button>
                     </div>
                   </div>
 
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-[#E9D5FF]">
+                      Type any price below (e.g. <strong className="text-white">45</strong>{' '}
+                      or <strong className="text-white">45.00</strong>). Leave blank to show{' '}
+                      <span className="text-[#FFD166]">Price Coming Soon</span>. Every saved
+                      price updates the Homepage immediately.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={savingPrices || syncingAll}
+                      onClick={handleSaveAllPrices}
+                      className="btn-neon-green text-xs px-6 min-h-[42px]"
+                    >
+                      <DollarSign className="w-4 h-4" />
+                      {savingPrices
+                        ? 'Syncing Prices...'
+                        : 'Save & Sync All Prices to Homepage'}
+                    </button>
+                  </div>
+
                   <div className="rounded-3xl bg-white/5 border border-white/15 overflow-hidden">
                     <div className="divide-y divide-white/10">
-                      {products.map((prod) => (
-                        <div
-                          key={prod.id}
-                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <img
-                              src={prod.imageUrl}
-                              alt={prod.name}
-                              className="w-12 h-12 rounded-xl object-cover shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <p className="font-display font-bold text-white truncate">
-                                {prod.name}
-                              </p>
-                              <p className="text-xs text-[#00D4FF]">{prod.size}</p>
+                      {products.map((prod) => {
+                        const draftVal = priceDrafts[prod.id] ?? '';
+                        const preview = formatProductPrice(draftVal, {
+                          ...settings,
+                          currencySymbol: currencyDraft || '$',
+                          enableRealPrices: userToggledPriceMode
+                            ? enableRealPricesDraft
+                            : Boolean(draftVal.trim()) || enableRealPricesDraft,
+                        });
+                        return (
+                          <div
+                            key={prod.id}
+                            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={prod.imageUrl}
+                                alt={prod.name}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15"
+                              />
+                              <div className="min-w-0">
+                                <p className="font-display font-bold text-white truncate">
+                                  {prod.name}
+                                </p>
+                                <p className="text-xs text-[#00D4FF] truncate">
+                                  {prod.size}
+                                </p>
+                                <p className="text-[11px] text-[#7CF2C0] tabular-nums">
+                                  Homepage shows:{' '}
+                                  <strong
+                                    className={
+                                      preview.isComingSoon
+                                        ? 'text-[#FFD166]'
+                                        : 'text-[#00FF9D]'
+                                    }
+                                  >
+                                    {preview.label}
+                                  </strong>
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 sm:w-56 shrink-0">
+                              <span className="text-[#FFD166] font-black">
+                                {currencyDraft}
+                              </span>
+                              <input
+                                type="text"
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setPriceDrafts((prev) => ({
+                                    ...prev,
+                                    [prod.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Blank = Coming Soon"
+                                className="cosmic-input py-2 text-sm tabular-nums"
+                              />
                             </div>
                           </div>
-
-                          <div className="flex items-center gap-2 sm:w-56">
-                            <span className="text-[#FFD166] font-black">
-                              {currencyDraft}
-                            </span>
-                            <input
-                              type="text"
-                              value={priceDrafts[prod.id] ?? ''}
-                              onChange={(e) =>
-                                setPriceDrafts((prev) => ({
-                                  ...prev,
-                                  [prod.id]: e.target.value,
-                                }))
-                              }
-                              placeholder="Blank = Coming Soon"
-                              className="cosmic-input py-2 text-sm"
-                            />
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={savingPrices}
-                    onClick={handleSaveAllPrices}
-                    className="btn-neon-green text-sm px-8"
-                  >
-                    <DollarSign className="w-4 h-4" />
-                    {savingPrices ? 'Saving All Prices...' : 'Save All Prices & Mode'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={savingPrices || syncingAll}
+                      onClick={handleSaveAllPrices}
+                      className="btn-neon-green text-sm px-8"
+                    >
+                      <DollarSign className="w-4 h-4" />
+                      {savingPrices
+                        ? 'Saving & Syncing...'
+                        : 'Save & Sync All Prices to Homepage'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingAll || savingPrices}
+                      onClick={handleSyncAllToStorefront}
+                      className="btn-neon-outline text-xs px-5 min-h-[44px]"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${syncingAll ? 'animate-spin' : ''}`}
+                      />
+                      {syncingAll
+                        ? 'Syncing Everything...'
+                        : 'Force Sync All Products to Homepage'}
+                    </button>
+                  </div>
                 </div>
               )}
 
