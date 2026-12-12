@@ -2303,19 +2303,20 @@ async function createApp() {
       return;
     }
 
-    try {
-      // 0. Sync verified PayPal environment variables server-to-server to Cloudflare Pages
-      // so tamsdreamworld.com immediately supports live automatic PayPal payments
+    const syncPayPalEnvToCloudflare = async (): Promise<{
+      synced: boolean;
+      error?: string;
+    }> => {
       try {
         const ppVerified = await resolveVerifiedPayPalAuth();
         const ppCurrency = resolvePayPalCurrency(undefined, undefined);
         const envVars: Record<string, {type: string; value: string}> = {
-          PAYPAL_CLIENT_ID: {type: 'plain_text', value: ppVerified.clientId},
+          PAYPAL_CLIENT_ID: {type: 'secret_text', value: ppVerified.clientId},
           PAYPAL_CLIENT_SECRET: {type: 'secret_text', value: ppVerified.clientSecret},
-          PAYPAL_MODE: {type: 'plain_text', value: ppVerified.mode},
-          PAYPAL_CURRENCY: {type: 'plain_text', value: ppCurrency},
+          PAYPAL_MODE: {type: 'secret_text', value: ppVerified.mode},
+          PAYPAL_CURRENCY: {type: 'secret_text', value: ppCurrency},
         };
-        await cfRequest(
+        const patchRes = await cfRequest(
           `/accounts/${verified.accountId}/pages/projects/${encodeURIComponent(projectName)}`,
           {
             method: 'PATCH',
@@ -2327,9 +2328,26 @@ async function createApp() {
             },
           },
         );
-      } catch {
-        // Proceed with deployment even if PayPal env vars are not set yet
+        if (!patchRes.ok) {
+          return {
+            synced: false,
+            error: patchRes.error || `Cloudflare PATCH failed (HTTP ${patchRes.status})`,
+          };
+        }
+        return {synced: true};
+      } catch (err) {
+        return {
+          synced: false,
+          error:
+            err instanceof Error ? err.message : 'Failed to verify PayPal credentials.',
+        };
       }
+    };
+
+    try {
+      // 0. Sync verified PayPal environment variables server-to-server to Cloudflare Pages
+      // so tamsdreamworld.com immediately supports live automatic PayPal payments
+      const paypalSync = await syncPayPalEnvToCloudflare();
 
       // 1. Build fresh production dist/
       await execFileAsync('npm', ['run', 'build'], {
@@ -2375,6 +2393,8 @@ async function createApp() {
         success: true,
         projectName,
         deploymentUrl: urlMatch ? urlMatch[0] : `https://${projectName}.pages.dev`,
+        paypalEnvSynced: paypalSync.synced,
+        paypalEnvError: paypalSync.error || null,
       });
     } catch (err) {
       const message =
@@ -2382,6 +2402,62 @@ async function createApp() {
       res.status(500).json({
         success: false,
         error: message.slice(0, 800),
+      });
+    }
+  });
+
+  // Protected: Sync verified PayPal env vars to Cloudflare Pages without rebuilding
+  app.post('/api/deploy/cloudflare-sync-paypal', async (req: Request, res: Response) => {
+    if (!(await isAuthorizedAdminRequest(req))) {
+      res.status(401).json({error: 'Admin authorization required.'});
+      return;
+    }
+    const projectName =
+      typeof req.body?.projectName === 'string' &&
+      PAGES_PROJECT_REGEX.test(req.body.projectName.trim())
+        ? req.body.projectName.trim()
+        : 'tamras-dream-world';
+
+    const verified = await verifyCfToken();
+    if (!verified.valid || !verified.accountId) {
+      res.status(401).json({
+        error: verified.error || 'Valid Cloudflare API token and Account ID are required.',
+      });
+      return;
+    }
+
+    try {
+      const ppVerified = await resolveVerifiedPayPalAuth();
+      const ppCurrency = resolvePayPalCurrency(undefined, undefined);
+      const envVars: Record<string, {type: string; value: string}> = {
+        PAYPAL_CLIENT_ID: {type: 'secret_text', value: ppVerified.clientId},
+        PAYPAL_CLIENT_SECRET: {type: 'secret_text', value: ppVerified.clientSecret},
+        PAYPAL_MODE: {type: 'secret_text', value: ppVerified.mode},
+        PAYPAL_CURRENCY: {type: 'secret_text', value: ppCurrency},
+      };
+      const patchRes = await cfRequest(
+        `/accounts/${verified.accountId}/pages/projects/${encodeURIComponent(projectName)}`,
+        {
+          method: 'PATCH',
+          body: {
+            deployment_configs: {
+              production: {env_vars: envVars},
+              preview: {env_vars: envVars},
+            },
+          },
+        },
+      );
+      res.status(patchRes.ok ? 200 : patchRes.status || 500).json({
+        ok: patchRes.ok,
+        status: patchRes.status,
+        mode: ppVerified.mode,
+        currencyCode: ppCurrency,
+        error: patchRes.error || null,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to sync PayPal env vars.',
       });
     }
   });
