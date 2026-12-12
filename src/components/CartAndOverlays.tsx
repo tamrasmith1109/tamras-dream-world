@@ -13,7 +13,6 @@ import {
   Sparkles,
   Wand2,
   ShieldCheck,
-  CreditCard,
   Check,
   Lock,
 } from 'lucide-react';
@@ -109,9 +108,6 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   const [checkoutError, setCheckoutError] = useState('');
   const [completedOrder, setCompletedOrder] =
     useState<CompletedOrderSummary | null>(null);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<
-    'paypal' | 'arrange_with_tam'
-  >('paypal');
   const [paypalConfig, setPaypalConfig] = useState<PayPalConfigResponse | null>(
     null,
   );
@@ -218,12 +214,9 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
   const totalInfo = computeCartTotal();
   const canUsePayPal = !totalInfo.isArrangeMode && cart.length > 0;
-  const activePaymentMethod = canUsePayPal
-    ? selectedPaymentMethod
-    : 'arrange_with_tam';
   const checkoutCurrencyCode = resolveCheckoutCurrencyCode(
     settings.currencySymbol || '$',
-    paypalConfig?.currencyCode || 'NZD',
+    paypalConfig?.currencyCode || 'AUD',
   );
 
   const validateCustomerFields = (): boolean => {
@@ -360,6 +353,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError('');
+
+    // Priced catalogue orders MUST complete payment via PayPal (never bypass)
+    if (canUsePayPal) {
+      if (validateCustomerFields()) {
+        setCheckoutError(
+          'Please click the PayPal or Debit/Credit Card button on the right to complete your payment.',
+        );
+      }
+      return;
+    }
 
     if (cart.length === 0) {
       setCheckoutError('Your cart is empty.');
@@ -892,9 +895,15 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 onClick={() => onSetModal('checkout')}
                 className="btn-neon-green w-full text-sm"
               >
-                Proceed To Checkout
+                {canUsePayPal ? 'Checkout With PayPal' : 'Request Custom Quote'}
                 <ArrowRight className="w-4 h-4" />
               </button>
+              {canUsePayPal && (
+                <p className="text-center text-[11px] text-[#E9D5FF]/75 flex items-center justify-center gap-1.5">
+                  <Lock className="w-3 h-3 text-[#00FF9D]" />
+                  Instant secure checkout with PayPal &amp; Debit/Credit Cards
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -1045,94 +1054,50 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 />
               </div>
 
-              {/* Payment Method Selector */}
-              <div className="space-y-3 pt-1">
+              {/* Payment Method Box (Mandatory PayPal for all priced items) */}
+              <div className="space-y-2.5 pt-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-wider text-[#00FF9D]">
                     <ShieldCheck className="w-4 h-4" />
-                    Choose Payment Method
+                    Payment Method
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11px] text-[#7CF2C0]">
                     <Lock className="w-3 h-3" />
-                    Secure Checkout
+                    PayPal Buyer Protection
                   </span>
                 </div>
 
                 {canUsePayPal ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Option 1: Automatic PayPal Checkout */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPaymentMethod('paypal');
-                        setCheckoutError('');
-                      }}
-                      aria-pressed={activePaymentMethod === 'paypal'}
-                      className={`text-left rounded-2xl p-4 border-2 transition-all cursor-pointer space-y-1.5 ${
-                        activePaymentMethod === 'paypal'
-                          ? 'bg-[#0070BA]/20 border-[#00D4FF] shadow-[0_0_24px_rgba(0,212,255,0.28)]'
-                          : 'bg-white/5 border-white/15 hover:border-white/35'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-display font-black text-sm text-white">
-                          <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
-                            PayPal
-                          </span>
-                          Automatic Pay
+                  <div className="rounded-2xl p-4 border-2 bg-[#0070BA]/20 border-[#00D4FF] shadow-[0_0_24px_rgba(0,212,255,0.25)] space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-2 font-display font-black text-sm text-white">
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
+                          PayPal
                         </span>
-                        {activePaymentMethod === 'paypal' && (
-                          <span className="w-5 h-5 rounded-full bg-[#00FF9D] text-[#070312] flex items-center justify-center shrink-0">
-                            <Check className="w-3.5 h-3.5 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#E9D5FF]/85 leading-relaxed">
-                        Pay instantly with PayPal or Debit/Credit Card. Payment captures
-                        automatically with an instant receipt.
-                      </p>
-                    </button>
-
-                    {/* Option 2: Arrange Payment Directly With Tam */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPaymentMethod('arrange_with_tam');
-                        setCheckoutError('');
-                      }}
-                      aria-pressed={activePaymentMethod === 'arrange_with_tam'}
-                      className={`text-left rounded-2xl p-4 border-2 transition-all cursor-pointer space-y-1.5 ${
-                        activePaymentMethod === 'arrange_with_tam'
-                          ? 'bg-[#00FF9D]/15 border-[#00FF9D] shadow-[0_0_22px_rgba(0,255,157,0.22)]'
-                          : 'bg-white/5 border-white/15 hover:border-white/35'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-display font-black text-sm text-white">
-                          <CreditCard className="w-4 h-4 text-[#00FF9D]" />
-                          Arrange With Tam
-                        </span>
-                        {activePaymentMethod === 'arrange_with_tam' && (
-                          <span className="w-5 h-5 rounded-full bg-[#00FF9D] text-[#070312] flex items-center justify-center shrink-0">
-                            <Check className="w-3.5 h-3.5 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#E9D5FF]/85 leading-relaxed">
-                        Submit your order now with no card charged today. Tam will email
-                        you to confirm payment &amp; shipping.
-                      </p>
-                    </button>
+                        Automatic PayPal &amp; Card Checkout
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#00FF9D]/20 border border-[#00FF9D] text-[#00FF9D] text-[10px] font-display font-black uppercase">
+                        <Check className="w-3 h-3 stroke-[3]" />
+                        Required
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E9D5FF]/90 leading-relaxed">
+                      Fill in your delivery details above, then click the{' '}
+                      <strong className="text-white">PayPal</strong> or{' '}
+                      <strong className="text-white">Debit/Credit Card</strong> button
+                      to pay automatically. Your order &amp; receipt are confirmed
+                      instantly!
+                    </p>
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/60 p-4 space-y-1.5">
                     <p className="text-sm text-white font-semibold">
-                      Place Order — Tam will contact you with your custom quote &amp; PayPal link
+                      Custom Quote Request — PayPal Invoice Sent After Review
                     </p>
                     <p className="text-xs text-[#E9D5FF]/80">
-                      Automatic PayPal checkout is available for priced catalogue items.
-                      For custom creations or &ldquo;Price Coming Soon&rdquo; pieces, Tam
-                      reviews your request and sends your exact total first.
+                      Your cart includes a custom creation or &ldquo;Price Coming Soon&rdquo;
+                      piece. Submit your request below and Tamra will email your PayPal
+                      payment link with the confirmed price.
                     </p>
                   </div>
                 )}
@@ -1192,7 +1157,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   </span>
                 </div>
 
-                {activePaymentMethod === 'paypal' && canUsePayPal ? (
+                {canUsePayPal ? (
                   loadingPayPalConfig ? (
                     <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/40 p-4 text-center text-xs text-[#E9D5FF]">
                       Connecting to PayPal Checkout...
@@ -1213,28 +1178,22 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                       onPaymentCaptured={handlePayPalPaymentCaptured}
                     />
                   ) : (
-                    <div className="rounded-2xl bg-[#003087]/25 border border-[#00D4FF]/55 p-4 space-y-3 text-left">
+                    <div className="rounded-2xl bg-[#FF2E9A]/15 border border-[#FF2E9A]/65 p-4 space-y-2 text-left">
                       <div className="flex items-center gap-2">
                         <span className="px-2 py-0.5 rounded-md bg-[#FFC439] text-[#003087] font-black text-xs">
                           PayPal
                         </span>
                         <span className="text-xs font-display font-extrabold uppercase tracking-wider text-white">
-                          PayPal Ready — Keys Needed
+                          PayPal Connection Unavailable
                         </span>
                       </div>
                       <p className="text-xs text-[#E9D5FF] leading-relaxed">
-                        Automatic PayPal Smart Buttons activate immediately once{' '}
-                        <strong className="text-[#00D4FF]">PAYPAL_CLIENT_ID</strong> and{' '}
-                        <strong className="text-[#00D4FF]">PAYPAL_CLIENT_SECRET</strong>{' '}
-                        are added in Environment Secrets.
+                        PayPal could not verify the merchant credentials right now.
+                        Please check that your PayPal REST{' '}
+                        <strong className="text-white">Client ID</strong> and{' '}
+                        <strong className="text-white">Client Secret</strong> match in
+                        Secrets, then reload checkout.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPaymentMethod('arrange_with_tam')}
-                        className="btn-neon-outline w-full text-xs min-h-[42px]"
-                      >
-                        Switch to Arrange Payment With Tam
-                      </button>
                     </div>
                   )
                 ) : (
@@ -1244,7 +1203,9 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     className="btn-neon-primary w-full text-sm disabled:opacity-60"
                   >
                     <Sparkles className="w-4 h-4" />
-                    {placingOrder ? 'Sending Order To Tam...' : 'Place Order Now'}
+                    {placingOrder
+                      ? 'Sending Quote Request...'
+                      : 'Request Custom Quote'}
                   </button>
                 )}
               </div>

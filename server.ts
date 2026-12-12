@@ -575,12 +575,22 @@ async function createApp() {
         );
         if (existing) return existing;
       }
+      // Never trust client-claimed PayPal paid status on unverified POST /api/store/orders;
+      // only /api/paypal/capture-order may record verified PayPal payments.
       const created = {
         ...order,
         id:
           typeof order.id === 'string' && order.id.trim()
             ? order.id.trim().slice(0, 80)
             : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        paymentMode: 'arrange',
+        paymentStatus: 'pending',
+        paypalOrderId: undefined,
+        paypalCaptureId: undefined,
+        paypalPayerEmail: undefined,
+        paidAmount: undefined,
+        paidCurrency: undefined,
+        paidAt: undefined,
         status: 'new',
         isReadByAdmin: false,
         adminNotes: '',
@@ -628,82 +638,137 @@ async function createApp() {
     return 'NZD';
   };
 
-  const getPayPalEnv = () => {
-    const clientId = (process.env.PAYPAL_CLIENT_ID || '').trim();
-    const clientSecret = (process.env.PAYPAL_CLIENT_SECRET || '').trim();
-    const mode: 'sandbox' | 'live' =
+  const getRawPayPalEnv = () => {
+    const rawId = (process.env.PAYPAL_CLIENT_ID || '').trim();
+    const rawSecret = (process.env.PAYPAL_CLIENT_SECRET || '').trim();
+    const preferredMode: 'sandbox' | 'live' =
       (process.env.PAYPAL_MODE || '').trim().toLowerCase() === 'live'
         ? 'live'
         : 'sandbox';
+    return {
+      hasCredentials: Boolean(rawId && rawSecret),
+      rawId,
+      rawSecret,
+      preferredMode,
+    };
+  };
+
+  interface VerifiedPayPalSession {
+    token: string;
+    clientId: string;
+    clientSecret: string;
+    mode: 'sandbox' | 'live';
+    baseUrl: string;
+    expiresAt: number;
+    fingerprint: string;
+  }
+
+  let cachedPayPalSession: VerifiedPayPalSession | null = null;
+
+  const tryPayPalOAuth = async (
+    clientId: string,
+    clientSecret: string,
+    mode: 'sandbox' | 'live',
+  ): Promise<{token: string; expiresIn: number; baseUrl: string} | null> => {
     const baseUrl =
       mode === 'live'
         ? 'https://api-m.paypal.com'
         : 'https://api-m.sandbox.paypal.com';
-    return {
-      configured: Boolean(clientId && clientSecret),
-      clientId,
-      clientSecret,
-      mode,
-      baseUrl,
-    };
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    try {
+      const tokenRes = await fetch(`${baseUrl}/v1/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!tokenRes.ok) return null;
+      const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+        access_token?: string;
+        expires_in?: number;
+      };
+      if (!tokenJson.access_token) return null;
+      return {
+        token: tokenJson.access_token,
+        expiresIn: tokenJson.expires_in || 300,
+        baseUrl,
+      };
+    } catch {
+      return null;
+    }
   };
 
-  let cachedPayPalToken: {token: string; expiresAt: number; mode: string} | null =
-    null;
+  const resolveVerifiedPayPalAuth = async (): Promise<VerifiedPayPalSession> => {
+    const raw = getRawPayPalEnv();
+    if (!raw.hasCredentials) {
+      throw new Error(
+        'PayPal credentials are not configured yet. Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to server secrets.',
+      );
+    }
+
+    const fingerprint = crypto
+      .createHash('sha256')
+      .update(`${raw.rawId}:${raw.rawSecret}:${raw.preferredMode}`)
+      .digest('hex')
+      .slice(0, 16);
+
+    const now = Date.now();
+    if (
+      cachedPayPalSession &&
+      cachedPayPalSession.fingerprint === fingerprint &&
+      cachedPayPalSession.expiresAt > now
+    ) {
+      return cachedPayPalSession;
+    }
+
+    const altMode: 'sandbox' | 'live' =
+      raw.preferredMode === 'live' ? 'sandbox' : 'live';
+
+    // Try exact order in preferred mode, then alternate mode; if both fail, check swapped order
+    // (protects against accidentally pasting Client Secret into Client ID field and NEVER leaks a secret)
+    const attempts: Array<{id: string; secret: string; mode: 'sandbox' | 'live'}> = [
+      {id: raw.rawId, secret: raw.rawSecret, mode: raw.preferredMode},
+      {id: raw.rawId, secret: raw.rawSecret, mode: altMode},
+      {id: raw.rawSecret, secret: raw.rawId, mode: raw.preferredMode},
+      {id: raw.rawSecret, secret: raw.rawId, mode: altMode},
+    ];
+
+    for (const attempt of attempts) {
+      const oauth = await tryPayPalOAuth(attempt.id, attempt.secret, attempt.mode);
+      if (oauth) {
+        const ttlMs = Math.max(60, oauth.expiresIn - 60) * 1000;
+        cachedPayPalSession = {
+          token: oauth.token,
+          clientId: attempt.id,
+          clientSecret: attempt.secret,
+          mode: attempt.mode,
+          baseUrl: oauth.baseUrl,
+          expiresAt: now + ttlMs,
+          fingerprint,
+        };
+        return cachedPayPalSession;
+      }
+    }
+
+    throw new Error(
+      'Unable to authenticate with PayPal. Please verify your PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET.',
+    );
+  };
 
   const getPayPalAccessToken = async (): Promise<{
     token: string;
     baseUrl: string;
     mode: 'sandbox' | 'live';
   }> => {
-    const cfg = getPayPalEnv();
-    if (!cfg.configured) {
-      throw new Error(
-        'PayPal credentials are not configured yet. Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to server secrets.',
-      );
-    }
-    const now = Date.now();
-    if (
-      cachedPayPalToken &&
-      cachedPayPalToken.mode === cfg.mode &&
-      cachedPayPalToken.expiresAt > now
-    ) {
-      return {
-        token: cachedPayPalToken.token,
-        baseUrl: cfg.baseUrl,
-        mode: cfg.mode,
-      };
-    }
-
-    const basic = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString(
-      'base64',
-    );
-    const tokenRes = await fetch(`${cfg.baseUrl}/v1/oauth2/token`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${basic}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: 'grant_type=client_credentials',
-      signal: AbortSignal.timeout(15000),
-    });
-    const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
-      access_token?: string;
-      expires_in?: number;
-      error_description?: string;
+    const verified = await resolveVerifiedPayPalAuth();
+    return {
+      token: verified.token,
+      baseUrl: verified.baseUrl,
+      mode: verified.mode,
     };
-    if (!tokenRes.ok || !tokenJson.access_token) {
-      throw new Error(
-        tokenJson.error_description || 'Unable to authenticate with PayPal.',
-      );
-    }
-    const ttlMs = Math.max(60, (tokenJson.expires_in || 300) - 60) * 1000;
-    cachedPayPalToken = {
-      token: tokenJson.access_token,
-      expiresAt: now + ttlMs,
-      mode: cfg.mode,
-    };
-    return {token: tokenJson.access_token, baseUrl: cfg.baseUrl, mode: cfg.mode};
   };
 
   const parsePriceCents = (raw: unknown): number | null => {
@@ -740,9 +805,8 @@ async function createApp() {
     }
   };
 
-  // Public PayPal configuration (returns public clientId + mode only; NEVER clientSecret)
+  // Public PayPal configuration (returns ONLY OAuth-verified public clientId + mode; NEVER clientSecret)
   app.get('/api/paypal/config', async (_req: Request, res: Response) => {
-    const cfg = getPayPalEnv();
     const store = await readStoreData();
     const settingsSymbol =
       store.settings && typeof store.settings.currencySymbol === 'string'
@@ -750,12 +814,24 @@ async function createApp() {
         : undefined;
     const currencyCode = resolvePayPalCurrency(undefined, settingsSymbol);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      configured: cfg.configured,
-      clientId: cfg.configured ? cfg.clientId : '',
-      mode: cfg.mode,
-      currencyCode,
-    });
+
+    try {
+      const verified = await resolveVerifiedPayPalAuth();
+      res.json({
+        configured: true,
+        clientId: verified.clientId,
+        mode: verified.mode,
+        currencyCode,
+      });
+    } catch {
+      const raw = getRawPayPalEnv();
+      res.json({
+        configured: false,
+        clientId: '',
+        mode: raw.preferredMode,
+        currencyCode,
+      });
+    }
   });
 
   // Step 1 of Automatic PayPal Flow: Create PayPal Order with server-verified pricing
@@ -2228,6 +2304,33 @@ async function createApp() {
     }
 
     try {
+      // 0. Sync verified PayPal environment variables server-to-server to Cloudflare Pages
+      // so tamsdreamworld.com immediately supports live automatic PayPal payments
+      try {
+        const ppVerified = await resolveVerifiedPayPalAuth();
+        const ppCurrency = resolvePayPalCurrency(undefined, undefined);
+        const envVars: Record<string, {type: string; value: string}> = {
+          PAYPAL_CLIENT_ID: {type: 'plain_text', value: ppVerified.clientId},
+          PAYPAL_CLIENT_SECRET: {type: 'secret_text', value: ppVerified.clientSecret},
+          PAYPAL_MODE: {type: 'plain_text', value: ppVerified.mode},
+          PAYPAL_CURRENCY: {type: 'plain_text', value: ppCurrency},
+        };
+        await cfRequest(
+          `/accounts/${verified.accountId}/pages/projects/${encodeURIComponent(projectName)}`,
+          {
+            method: 'PATCH',
+            body: {
+              deployment_configs: {
+                production: {env_vars: envVars},
+                preview: {env_vars: envVars},
+              },
+            },
+          },
+        );
+      } catch {
+        // Proceed with deployment even if PayPal env vars are not set yet
+      }
+
       // 1. Build fresh production dist/
       await execFileAsync('npm', ['run', 'build'], {
         cwd: __dirname,

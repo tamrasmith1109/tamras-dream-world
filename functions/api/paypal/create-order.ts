@@ -23,7 +23,7 @@ function resolveCurrency(symbolOrCode?: string, fallbackEnv?: string): string {
   if (cleaned === '£') return 'GBP';
   if (cleaned === '€') return 'EUR';
   const envCode = (fallbackEnv || '').trim().toUpperCase();
-  return ALLOWED_CURRENCIES.has(envCode) ? envCode : 'NZD';
+  return ALLOWED_CURRENCIES.has(envCode) ? envCode : 'AUD';
 }
 
 function parsePriceCents(raw: unknown): number | null {
@@ -37,33 +37,45 @@ function parsePriceCents(raw: unknown): number | null {
   return Math.round(num * 100);
 }
 
-function getPayPalBaseUrl(mode?: string): string {
-  return (mode || '').trim().toLowerCase() === 'live'
-    ? 'https://api-m.paypal.com'
-    : 'https://api-m.sandbox.paypal.com';
-}
-
-async function getAccessToken(env: Env): Promise<string> {
-  const clientId = (env.PAYPAL_CLIENT_ID || '').trim();
-  const clientSecret = (env.PAYPAL_CLIENT_SECRET || '').trim();
-  if (!clientId || !clientSecret) {
+async function resolveAuth(env: Env): Promise<{ token: string; baseUrl: string }> {
+  const rawId = (env.PAYPAL_CLIENT_ID || '').trim();
+  const rawSecret = (env.PAYPAL_CLIENT_SECRET || '').trim();
+  if (!rawId || !rawSecret) {
     throw new Error('PayPal is not configured on the server yet.');
   }
-  const baseUrl = getPayPalBaseUrl(env.PAYPAL_MODE);
-  const auth = btoa(`${clientId}:${clientSecret}`);
-  const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${auth}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-  const data = (await res.json()) as { access_token?: string; error_description?: string };
-  if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || 'Unable to authenticate with PayPal.');
+  const preferredMode: 'sandbox' | 'live' =
+    (env.PAYPAL_MODE || '').trim().toLowerCase() === 'live' ? 'live' : 'sandbox';
+  const altMode: 'sandbox' | 'live' =
+    preferredMode === 'live' ? 'sandbox' : 'live';
+
+  const attempts: Array<{ id: string; secret: string; mode: 'sandbox' | 'live' }> = [
+    { id: rawId, secret: rawSecret, mode: preferredMode },
+    { id: rawId, secret: rawSecret, mode: altMode },
+    { id: rawSecret, secret: rawId, mode: preferredMode },
+    { id: rawSecret, secret: rawId, mode: altMode },
+  ];
+
+  for (const attempt of attempts) {
+    const baseUrl =
+      attempt.mode === 'live'
+        ? 'https://api-m.paypal.com'
+        : 'https://api-m.sandbox.paypal.com';
+    const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${btoa(`${attempt.id}:${attempt.secret}`)}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { access_token?: string };
+      if (data.access_token) {
+        return { token: data.access_token, baseUrl };
+      }
+    }
   }
-  return data.access_token;
+  throw new Error('Unable to authenticate with PayPal.');
 }
 
 export const onRequestPost = async (context: { request: Request; env: Env }) => {
@@ -111,7 +123,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
     for (const rawItem of body.items.slice(0, 25)) {
       if (rawItem.isCustom) {
         return Response.json(
-          { error: 'Custom quote pieces must use Arrange Payment With Tam.' },
+          { error: 'Custom quote pieces must request a quote from Tam first.' },
           { status: 400 },
         );
       }
@@ -144,13 +156,12 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       1000 + Math.random() * 9000,
     )}`;
 
-    const accessToken = await getAccessToken(context.env);
-    const baseUrl = getPayPalBaseUrl(context.env.PAYPAL_MODE);
+    const { token, baseUrl } = await resolveAuth(context.env);
 
     const ppRes = await fetch(`${baseUrl}/v2/checkout/orders`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
