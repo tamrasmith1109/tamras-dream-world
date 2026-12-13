@@ -79,8 +79,9 @@ async function main() {
   const homeHtml = renderPreRenderedHomeHtml(templateHtml, ssrProducts, settings);
   await fs.writeFile(path.join(DIST_DIR, 'index.html'), homeHtml, 'utf8');
 
-  // 2. Pre-render every product page (/product/<slug>/index.html)
+  // 2. Pre-render every product page (dist/product/<slug>.html -> served at /product/<slug> with HTTP 200)
   const productsOutBase = path.resolve(DIST_DIR, 'product');
+  await fs.rm(productsOutBase, { recursive: true, force: true });
   await fs.mkdir(productsOutBase, { recursive: true });
 
   const writtenSlugs = new Set<string>();
@@ -88,18 +89,17 @@ async function main() {
     if (!product.slug || writtenSlugs.has(product.slug)) continue;
     writtenSlugs.add(product.slug);
 
-    const productDir = path.resolve(productsOutBase, product.slug);
-    if (!productDir.startsWith(`${productsOutBase}${path.sep}`)) {
+    const productFile = path.resolve(productsOutBase, `${product.slug}.html`);
+    if (!productFile.startsWith(`${productsOutBase}${path.sep}`)) {
       throw new Error(`Refusing unsafe product slug path: ${product.slug}`);
     }
-    await fs.mkdir(productDir, { recursive: true });
     const productHtml = renderPreRenderedProductHtml(
       templateHtml,
       product,
       ssrProducts,
       settings,
     );
-    await fs.writeFile(path.join(productDir, 'index.html'), productHtml, 'utf8');
+    await fs.writeFile(productFile, productHtml, 'utf8');
   }
 
   // 3. Generate sitemap.xml and robots.txt for all pre-rendered pages

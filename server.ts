@@ -3215,8 +3215,7 @@ async function createApp() {
       if (safeSlug) {
         const staticProductFile = path.resolve(
           distProductsDir,
-          safeSlug,
-          'index.html',
+          `${safeSlug}.html`,
         );
         if (staticProductFile.startsWith(`${distProductsDir}${path.sep}`)) {
           try {
