@@ -70,13 +70,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </h1>
 
               <p className="text-sm sm:text-lg lg:text-xl text-[#E9D5FF] max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-                Bold, dreamy, handmade{' '}
-                <span className="text-[#00D4FF] font-bold">sun catchers</span> and{' '}
-                <span className="text-[#FF6FB5] font-bold">dream catchers</span> woven
-                with cosmic colour, sparkling crystals, and one-of-a-kind magic. Browse
-                the gallery or design a{' '}
-                <span className="text-[#00FF9D] font-bold">custom piece</span> made
-                just for you.
+                Handmade{' '}
+                <span className="text-[#00D4FF] font-bold">crystal sun catchers</span>,{' '}
+                <span className="text-[#FF6FB5] font-bold">dream catchers</span>, and{' '}
+                <span className="text-[#00FF9D] font-bold">macrame wall hangings</span>{' '}
+                crafted by Tamra in Perth, Western Australia. Ready-to-ship pieces post in
+                1–3 business days, or pick your own colours for a custom order.
               </p>
 
               {/* Primary + Secondary Hero CTAs (Clear Hierarchy, Mobile Full-Width Friendly) */}
@@ -152,7 +151,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <Heart className="w-4 h-4 text-[#FF6FB5]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
-                Handmade With Love
+                Handmade By Tamra
               </span>
             </div>
 
@@ -161,7 +160,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <Gift className="w-4 h-4 text-[#00D4FF]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
-                Dreamy Gifts For Her
+                1–3 Day Dispatch
               </span>
             </div>
 
@@ -170,7 +169,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <Globe2 className="w-4 h-4 text-[#00FF9D]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
-                Ships Worldwide
+                Ships From Perth, WA
               </span>
             </div>
 
@@ -179,7 +178,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 PayPal
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
-                Instant PayPal Checkout
+                AU$ PayPal Checkout
               </span>
             </div>
           </div>

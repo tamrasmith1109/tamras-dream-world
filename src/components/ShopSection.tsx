@@ -28,6 +28,7 @@ import type {
   StoreSettings,
 } from '../types';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
+import { getProductSlug } from '../utils/productSlug';
 
 interface ShopSectionProps {
   products: Product[];
@@ -37,7 +38,11 @@ interface ShopSectionProps {
   onSelectCategory: (cat: 'all' | ProductCategory) => void;
   onNavigate: (
     page: PageView,
-    options?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    options?: {
+      category?: 'all' | ProductCategory;
+      scrollToShop?: boolean;
+      productSlug?: string;
+    },
   ) => void;
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
@@ -227,9 +232,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
     selectedCategory !== 'all' || selectedColour !== 'all' || quickQuery.trim() !== '';
 
   const openDetail = (product: Product) => {
-    setActiveProductId(product.id);
-    setModalQty(1);
     onTrackProductClick?.(product, 'view');
+    onNavigate('product', { productSlug: getProductSlug(product) });
   };
 
   // Support deep-jumping to a trending piece from the Hero Pulse bar
@@ -237,11 +241,10 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
     if (!focusedProductId) return;
     const target = products.find((p) => p.id === focusedProductId);
     if (target) {
-      setActiveProductId(target.id);
-      setModalQty(1);
+      onNavigate('product', { productSlug: getProductSlug(target) });
     }
     onClearFocusedProduct?.();
-  }, [focusedProductId, products, onClearFocusedProduct]);
+  }, [focusedProductId, products, onNavigate, onClearFocusedProduct]);
 
   const markImageBroken = (id: string) => {
     setBrokenImages((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
@@ -261,16 +264,15 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
         <div className="text-center max-w-3xl mx-auto space-y-3 mb-8">
           <p className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#FF6FB5]">
             <Sparkles className="w-3.5 h-3.5 text-[#00FF9D]" />
-            Handmade Cosmic Catalogue
+            Handmade in Perth, Western Australia
           </p>
           <h2 className="font-display font-black uppercase text-[clamp(2rem,5.5vw,3.5rem)] leading-tight heading-cosmic">
             SHOP THE DREAM GALLERY
           </h2>
           <p className="text-[#E9D5FF] text-sm sm:text-base lg:text-lg max-w-2xl mx-auto">
-            Every sun catcher and dream catcher is crafted by hand with{' '}
-            <span className="text-[#00D4FF] font-semibold">electric colour</span>,{' '}
-            <span className="text-[#FF6FB5] font-semibold">sparkling prisms</span>, and{' '}
-            <span className="text-[#00FF9D] font-semibold">one-of-a-kind magic</span>.
+            Every dream catcher, crystal sun catcher, and macrame hanging below is
+            made by hand by Tamra. Ready pieces post from Perth within{' '}
+            <span className="text-[#00FF9D] font-semibold">1–3 business days</span>.
           </p>
         </div>
 
@@ -413,8 +415,8 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
             </h3>
             <p className="text-[#E9D5FF] text-sm sm:text-base">
               {selectedCategory === 'custom'
-                ? 'Design your own custom sun catcher or dream catcher in any colours, size, and vibe you want—Tam will make it just for you!'
-                : 'Try clearing your colour or keyword filter, or ask Tamra to craft a bespoke custom piece!'}
+                ? 'Choose your piece type, colour mix, and hoop size—Tamra weaves custom pieces by hand in Perth in 5–10 business days.'
+                : 'Try clearing your colour or keyword filter, or order a custom piece in your own colours!'}
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               {selectedCategory === 'custom' ? (
@@ -461,16 +463,22 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                 const inCartQty = cartQtyByProductId[product.id] || 0;
                 const imgBroken = Boolean(brokenImages[product.id]) || !product.imageUrl;
 
+                const productSlug = getProductSlug(product);
+                const productHref = `/product/${productSlug}`;
+
                 return (
                   <article
                     key={product.id}
                     className="cosmic-card flex flex-col overflow-hidden group rounded-2xl"
                   >
-                    {/* Clean Portrait Image Frame (Zero Badge Spam + Graceful Fallback) */}
+                    {/* Clean Portrait Image Frame (Real Product Page Link + Fallback) */}
                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0A041A] border-b border-[#7B2FFF]/35">
-                      <button
-                        type="button"
-                        onClick={() => openDetail(product)}
+                      <a
+                        href={productHref}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openDetail(product);
+                        }}
                         className="block w-full h-full cursor-pointer text-left"
                         aria-label={`View details for ${product.name}`}
                       >
@@ -494,7 +502,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             }`}
                           />
                         )}
-                      </button>
+                      </a>
 
                       {/* Only show Sold Out tag on photo when out of stock */}
                       {outOfStock && (
@@ -530,15 +538,18 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           {categoryLabel(product.category)}
                         </p>
 
-                        <button
-                          type="button"
-                          onClick={() => openDetail(product)}
+                        <a
+                          href={productHref}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openDetail(product);
+                          }}
                           className="text-left block w-full cursor-pointer"
                         >
                           <h3 className="font-display font-extrabold text-[13px] sm:text-sm text-white group-hover:text-[#00D4FF] transition-colors leading-snug line-clamp-2 min-h-[2.4em]">
                             {product.name}
                           </h3>
-                        </button>
+                        </a>
 
                         <div className="space-y-0.5 text-[11px] text-[#E9D5FF]/85">
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -573,15 +584,18 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                                 {analyticsSummary?.productClicks?.[product.id]} clicks
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => openDetail(product)}
+                            <a
+                              href={productHref}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                openDetail(product);
+                              }}
                               aria-label={`View full details for ${product.name}`}
                               className="inline-flex items-center gap-1 py-1 px-1.5 text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               Details
-                            </button>
+                            </a>
                           </div>
                         </div>
 

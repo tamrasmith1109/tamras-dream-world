@@ -8,7 +8,7 @@ interface Env {
 }
 
 const STORE_KEY = 'tdw_analytics_v1';
-const ALLOWED_PAGES = new Set(['home', 'about', 'custom', 'contact']);
+const ALLOWED_PAGES = new Set(['home', 'product', 'about', 'custom', 'contact']);
 const ALLOWED_ACTIONS = new Set(['view', 'cart', 'paypal']);
 
 interface ProductClick {
@@ -54,7 +54,7 @@ function emptyAnalytics(): StoreAnalyticsShape {
     totalSessions: 0,
     totalPageViews: 0,
     totalProductClicks: 0,
-    pageViews: { home: 0, about: 0, custom: 0, contact: 0 },
+    pageViews: { home: 0, product: 0, about: 0, custom: 0, contact: 0 },
     products: {},
     daily: [],
     recentActivity: [],

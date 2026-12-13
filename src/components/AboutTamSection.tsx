@@ -86,21 +86,21 @@ export const AboutTamSection: React.FC<AboutTamSectionProps> = ({
                         Tam&apos;s Dream World
                       </p>
                       <p className="text-xs uppercase tracking-[0.2em] text-[#7CF2C0] font-bold">
-                        Handmade Artisan Studio
+                        Handmade in Perth, WA
                       </p>
                     </div>
                     <div className="w-full pt-4 border-t border-white/10 grid grid-cols-1 gap-2.5 text-left text-xs text-[#E9D5FF]">
                       <div className="flex items-center gap-2.5">
                         <Heart className="w-4 h-4 text-[#FF6FB5] shrink-0" />
-                        <span>Every piece woven &amp; finished by hand</span>
+                        <span>Made by hand by Tamra in Perth, Australia</span>
                       </div>
                       <div className="flex items-center gap-2.5">
                         <Gem className="w-4 h-4 text-[#00D4FF] shrink-0" />
-                        <span>Sparkling crystals, beads &amp; natural feathers</span>
+                        <span>Ready pieces post in 1–3 business days</span>
                       </div>
                       <div className="flex items-center gap-2.5">
                         <Globe2 className="w-4 h-4 text-[#00FF9D] shrink-0" />
-                        <span>Custom colours available &amp; worldwide shipping</span>
+                        <span>Custom orders crafted in 5–10 business days</span>
                       </div>
                     </div>
                   </div>
@@ -114,7 +114,7 @@ export const AboutTamSection: React.FC<AboutTamSectionProps> = ({
                         Tam&apos;s Dream World
                       </p>
                       <p className="text-xs text-[#7CF2C0] uppercase tracking-widest font-semibold">
-                        Handmade Original Studio
+                        Handmade in Perth, WA
                       </p>
                     </div>
                   </div>
@@ -139,18 +139,18 @@ export const AboutTamSection: React.FC<AboutTamSectionProps> = ({
                 ) : (
                   <div className="rounded-2xl bg-white/5 border border-[#00FF9D]/35 p-5 sm:p-7 space-y-3.5 text-left text-[#E9D5FF] text-sm sm:text-base leading-relaxed">
                     <p>
-                      Welcome to <strong className="text-white">Tam&apos;s Dream World</strong>{' '}
-                      — a creative studio dedicated to bold, luminous, handmade dream
-                      catchers and crystal sun catchers designed to fill your space with
-                      colour, sparkle, and good energy.
+                      Hi, I&apos;m <strong className="text-white">Tamra (Tam)</strong>, the maker
+                      behind Tam&apos;s Dream World in Perth, Western Australia. Every dream
+                      catcher, crystal sun catcher, and macrame wall hanging you see here is
+                      made by hand by me from start to finish.
                     </p>
                     <p>
-                      Every hoop is wrapped by hand, every web is woven with care, and
-                      every feather, pearl, macramé knot, and prism crystal is chosen to
-                      make each piece feel truly one of a kind. Whether you fall in love
-                      with a ready-made piece in the gallery or want Tamra to create a
-                      bespoke design in your favourite colours, every order is personally
-                      crafted and packed with love.
+                      I wrap each hoop by hand, weave every web, and thread every bead, crystal
+                      prism, and feather myself. Ready-made gallery pieces are packed safely and
+                      posted from Perth within <strong className="text-white">1–3 business days</strong>{' '}
+                      with tracking, and custom colour orders take{' '}
+                      <strong className="text-white">5–10 business days</strong> to weave before
+                      shipping across Australia and worldwide.
                     </p>
                   </div>
                 )}

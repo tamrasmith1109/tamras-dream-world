@@ -178,16 +178,23 @@ function refreshStaticAssetUrls(list: Product[]): Product[] {
       nextImageUrl === p.imageUrl &&
       normalizedPrice === (p.price || '') &&
       p.colourTags?.length &&
-      p.imageAltText
+      p.imageAltText &&
+      p.dispatchTime &&
+      p.slug
     ) {
       return p;
     }
     return {
       ...p,
+      slug: p.slug || def.slug,
       price: normalizedPrice,
       imageUrl: nextImageUrl,
       colourTags: p.colourTags?.length ? p.colourTags : def.colourTags,
       imageAltText: p.imageAltText || def.imageAltText,
+      dispatchTime: p.dispatchTime || def.dispatchTime,
+      windowLightPhotos:
+        p.windowLightPhotos?.length ? p.windowLightPhotos : def.windowLightPhotos,
+      sunlightVideoUrl: p.sunlightVideoUrl || def.sunlightVideoUrl,
       productNumber: p.productNumber ?? def.productNumber,
     };
   });
@@ -956,7 +963,7 @@ export function createEmptyStoreAnalytics(): StoreAnalytics {
     totalSessions: 0,
     totalPageViews: 0,
     totalProductClicks: 0,
-    pageViews: { home: 0, about: 0, custom: 0, contact: 0 },
+    pageViews: { home: 0, product: 0, about: 0, custom: 0, contact: 0 },
     products: {},
     daily: [],
     recentActivity: [],
@@ -976,6 +983,7 @@ export function normalizeStoreAnalytics(raw: unknown): StoreAnalytics {
     totalProductClicks: Math.max(0, Number(r.totalProductClicks) || 0),
     pageViews: {
       home: Math.max(0, Number(pv.home) || 0),
+      product: Math.max(0, Number(pv.product) || 0),
       about: Math.max(0, Number(pv.about) || 0),
       custom: Math.max(0, Number(pv.custom) || 0),
       contact: Math.max(0, Number(pv.contact) || 0),
@@ -1090,6 +1098,7 @@ export async function trackSiteVisit(page: PageView): Promise<PublicAnalyticsSum
       day.visitors += 1;
       const pageTitles: Record<PageView, string> = {
         home: 'Shop Gallery',
+        product: 'Product Page',
         about: 'About Tamra',
         custom: 'Custom Builder',
         contact: 'Email Tam',

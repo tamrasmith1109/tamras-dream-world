@@ -9,6 +9,14 @@ import {promisify} from 'node:util';
 import dotenv from 'dotenv';
 import express, {type Request, type Response} from 'express';
 import nodemailer from 'nodemailer';
+import {
+  buildSsrProducts,
+  DEFAULT_SSR_SETTINGS,
+  renderPreRenderedHomeHtml,
+  renderPreRenderedProductHtml,
+} from './src/utils/ssrHtml.js';
+import {findProductBySlug, slugifyText} from './src/utils/productSlug.js';
+import type {Product, StoreSettings} from './src/types.js';
 
 dotenv.config();
 
@@ -362,6 +370,7 @@ interface PersistedAnalyticsData {
   totalProductClicks: number;
   pageViews: {
     home: number;
+    product: number;
     about: number;
     custom: number;
     contact: number;
@@ -378,7 +387,7 @@ function createEmptyAnalytics(): PersistedAnalyticsData {
     totalSessions: 0,
     totalPageViews: 0,
     totalProductClicks: 0,
-    pageViews: {home: 0, about: 0, custom: 0, contact: 0},
+    pageViews: {home: 0, product: 0, about: 0, custom: 0, contact: 0},
     products: {},
     daily: [],
     recentActivity: [],
@@ -418,6 +427,7 @@ function normalizeAnalyticsData(raw: unknown): PersistedAnalyticsData {
     totalProductClicks: Math.max(0, Number(r.totalProductClicks) || 0),
     pageViews: {
       home: Math.max(0, Number((pv as {home?: unknown}).home) || 0),
+      product: Math.max(0, Number((pv as {product?: unknown}).product) || 0),
       about: Math.max(0, Number((pv as {about?: unknown}).about) || 0),
       custom: Math.max(0, Number((pv as {custom?: unknown}).custom) || 0),
       contact: Math.max(0, Number((pv as {contact?: unknown}).contact) || 0),
@@ -1401,7 +1411,7 @@ async function createApp() {
   // =========================================================================
   // VISITOR & PRODUCT CLICK ANALYTICS (Privacy-Safe, Rate-Limited, Real Counts)
   // =========================================================================
-  const ALLOWED_PAGES = new Set(['home', 'about', 'custom', 'contact']);
+  const ALLOWED_PAGES = new Set(['home', 'product', 'about', 'custom', 'contact']);
   const ALLOWED_ACTIONS = new Set(['view', 'cart', 'paypal']);
   const analyticsHits = new Map<string, {count: number; resetAt: number}>();
 
@@ -1465,7 +1475,7 @@ async function createApp() {
 
     const pageRaw = String(body.page || 'home').trim().toLowerCase();
     const page = ALLOWED_PAGES.has(pageRaw)
-      ? (pageRaw as 'home' | 'about' | 'custom' | 'contact')
+      ? (pageRaw as 'home' | 'product' | 'about' | 'custom' | 'contact')
       : 'home';
     const actionRaw = String(body.action || 'view').trim().toLowerCase();
     const action = ALLOWED_ACTIONS.has(actionRaw)
@@ -1526,6 +1536,7 @@ async function createApp() {
         if (isNewSession || isNewVisitor) {
           const pageTitles: Record<string, string> = {
             home: 'Shop Gallery',
+            product: 'Product Page',
             about: 'About Tamra',
             custom: 'Custom Builder',
             contact: 'Email Tam',
@@ -3144,9 +3155,98 @@ async function createApp() {
     },
   );
 
-  // Serve Vite in dev or built dist/ in production
+  async function getSsrRenderContext(manifest?: Record<string, {file: string}>) {
+    const store = await readStoreData();
+    const publicSettings: StoreSettings = {
+      ...DEFAULT_SSR_SETTINGS,
+      ...(store.settings && typeof store.settings === 'object'
+        ? (store.settings as Partial<StoreSettings>)
+        : {}),
+      tamEmail: '',
+    };
+    const resolveAssetUrl = (assetPath: string): string => {
+      const clean = assetPath.replace(/^\/+/, '');
+      const hashed = manifest?.[clean]?.file;
+      if (hashed) return `/${hashed.replace(/^\/+/, '')}`;
+      return `/${clean}`;
+    };
+    const persistedProducts = Array.isArray(store.products)
+      ? (store.products as Product[])
+      : null;
+    const ssrProducts = buildSsrProducts(resolveAssetUrl, persistedProducts);
+    return {ssrProducts, publicSettings};
+  }
+
+  // Serve Vite in dev or pre-rendered static HTML / dist in production
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
+    const distProductsDir = path.resolve(distDir, 'product');
+    let manifest: Record<string, {file: string}> = {};
+    try {
+      const rawManifest = await fs.readFile(
+        path.join(distDir, '.vite', 'manifest.json'),
+        'utf8',
+      );
+      manifest = JSON.parse(rawManifest) as Record<string, {file: string}>;
+    } catch {
+      manifest = {};
+    }
+
+    app.get('/', async (_req: Request, res: Response) => {
+      try {
+        const templateHtml = await fs.readFile(
+          path.join(distDir, 'index.html'),
+          'utf8',
+        );
+        const {ssrProducts, publicSettings} = await getSsrRenderContext(manifest);
+        const html = renderPreRenderedHomeHtml(
+          templateHtml,
+          ssrProducts,
+          publicSettings,
+        );
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch {
+        res.sendFile(path.join(distDir, 'index.html'));
+      }
+    });
+
+    app.get('/product/:slug', async (req: Request, res: Response) => {
+      const safeSlug = slugifyText(req.params.slug || '');
+      if (safeSlug) {
+        const staticProductFile = path.resolve(
+          distProductsDir,
+          safeSlug,
+          'index.html',
+        );
+        if (staticProductFile.startsWith(`${distProductsDir}${path.sep}`)) {
+          try {
+            const {ssrProducts, publicSettings} =
+              await getSsrRenderContext(manifest);
+            const matched = findProductBySlug(ssrProducts, safeSlug);
+            if (matched) {
+              const templateHtml = await fs.readFile(
+                path.join(distDir, 'index.html'),
+                'utf8',
+              );
+              const html = renderPreRenderedProductHtml(
+                templateHtml,
+                matched,
+                ssrProducts,
+                publicSettings,
+              );
+              res.status(200).type('text/html; charset=utf-8').send(html);
+              return;
+            }
+            res.sendFile(staticProductFile);
+            return;
+          } catch {
+            // Fall through to SPA shell
+          }
+        }
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
@@ -3157,6 +3257,50 @@ async function createApp() {
       server: {middlewareMode: true},
       appType: 'spa',
     });
+
+    app.get('/', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(
+          path.resolve(__dirname, 'index.html'),
+          'utf8',
+        );
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const ssrHtml = renderPreRenderedHomeHtml(
+          rawTemplate,
+          ssrProducts,
+          publicSettings,
+        );
+        const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/product/:slug', async (req: Request, res: Response, next) => {
+      try {
+        const safeSlug = slugifyText(req.params.slug || '');
+        const rawTemplate = await fs.readFile(
+          path.resolve(__dirname, 'index.html'),
+          'utf8',
+        );
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const matched = safeSlug ? findProductBySlug(ssrProducts, safeSlug) : undefined;
+        const ssrHtml = matched
+          ? renderPreRenderedProductHtml(
+              rawTemplate,
+              matched,
+              ssrProducts,
+              publicSettings,
+            )
+          : rawTemplate;
+        const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   }
 

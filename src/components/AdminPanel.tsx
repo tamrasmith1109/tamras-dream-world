@@ -85,6 +85,7 @@ type AdminTab =
 
 interface ProductFormState {
   id?: string;
+  slug?: string;
   name: string;
   category: ProductCategory;
   colours: string;
@@ -93,8 +94,11 @@ interface ProductFormState {
   details: string;
   whatsIncluded: string;
   care: string;
+  dispatchTime: string;
   imageUrl: string;
   imageAltText: string;
+  windowLightPhotosText: string;
+  sunlightVideoUrl: string;
   price: string;
   featured: boolean;
   inStock: boolean;
@@ -109,8 +113,11 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   details: '',
   whatsIncluded: '',
   care: '',
+  dispatchTime: 'Ready to post in 1–3 business days from Perth, WA',
   imageUrl: '',
   imageAltText: '',
+  windowLightPhotosText: '',
+  sunlightVideoUrl: '',
   price: '',
   featured: true,
   inStock: true,
@@ -344,8 +351,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const coloursChanged =
       !existingProd || existingProd.colours.trim() !== coloursClean;
 
+    const extraPhotos = form.windowLightPhotosText
+      .split(/[\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+
     return {
       id: productId,
+      ...(form.slug || existingProd?.slug
+        ? { slug: form.slug || existingProd?.slug }
+        : {}),
       ...(existingProd?.productNumber !== undefined
         ? { productNumber: existingProd.productNumber }
         : {}),
@@ -360,14 +376,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             : ['Custom'],
       size: (form.size.trim() || 'Medium').slice(0, 140),
       materials: (form.materials.trim() || 'Handmade mixed media').slice(0, 400),
-      details: (form.details.trim() || 'Handmade by Tam.').slice(0, 1500),
+      details: (form.details.trim() || 'Handmade by Tamra in Perth, WA.').slice(
+        0,
+        1500,
+      ),
       whatsIncluded: form.whatsIncluded.trim().slice(0, 1000),
       care: form.care.trim().slice(0, 500),
+      dispatchTime: form.dispatchTime.trim().slice(0, 220),
       imageUrl: form.imageUrl.trim(),
       imageAltText:
         form.imageAltText.trim().slice(0, 300) ||
         existingProd?.imageAltText ||
         `${form.name.trim()} — ${coloursClean}`,
+      windowLightPhotos: extraPhotos,
+      sunlightVideoUrl: form.sunlightVideoUrl.trim().slice(0, 500),
       price: normalizeProductPrice(form.price),
       featured: form.featured,
       inStock: form.inStock,
@@ -385,6 +407,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setExpandedProductId(prod.id);
     setCardDraft({
       id: prod.id,
+      slug: prod.slug,
       name: prod.name,
       category: prod.category,
       colours: prod.colours,
@@ -393,8 +416,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       details: prod.details,
       whatsIncluded: prod.whatsIncluded || '',
       care: prod.care || '',
+      dispatchTime: prod.dispatchTime || '',
       imageUrl: prod.imageUrl,
       imageAltText: prod.imageAltText || '',
+      windowLightPhotosText: (prod.windowLightPhotos || []).join('\n'),
+      sunlightVideoUrl: prod.sunlightVideoUrl || '',
       price: prod.price || '',
       featured: prod.featured,
       inStock: prod.inStock,
@@ -410,6 +436,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const dataUrl = await compressImageFile(file, 960, 0.82);
       setCardDraft((prev) => (prev ? { ...prev, imageUrl: dataUrl } : prev));
       showToast('New photo ready — click Save Changes to update!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Photo upload failed.');
+    }
+  };
+
+  const handleCardExtraPhotoUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 900, 0.8);
+      setCardDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              windowLightPhotosText: prev.windowLightPhotosText.trim()
+                ? `${prev.windowLightPhotosText.trim()}\n${dataUrl}`
+                : dataUrl,
+            }
+          : prev,
+      );
+      showToast('Window-light photo added — click Save Changes to publish!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Photo upload failed.');
     }
@@ -1371,26 +1420,96 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="product-care"
-                          className="block font-display font-bold uppercase text-xs tracking-wider text-[#7CF2C0]"
-                        >
-                          Care Instructions
-                        </label>
-                        <input
-                          id="product-care"
-                          type="text"
-                          value={productForm.care}
-                          onChange={(e) =>
-                            setProductForm((p) => ({
-                              ...p,
-                              care: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Indoor use only. Wipe clean with a soft dry cloth. Keep out of heavy rain and strong wind."
-                          className="cosmic-input"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="product-care"
+                            className="block font-display font-bold uppercase text-xs tracking-wider text-[#7CF2C0]"
+                          >
+                            Care Instructions
+                          </label>
+                          <input
+                            id="product-care"
+                            type="text"
+                            value={productForm.care}
+                            onChange={(e) =>
+                              setProductForm((p) => ({
+                                ...p,
+                                care: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Indoor use only. Wipe clean with a soft dry cloth."
+                            className="cosmic-input"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="product-dispatch"
+                            className="block font-display font-bold uppercase text-xs tracking-wider text-[#00FF9D]"
+                          >
+                            Perth Dispatch / Shipping Time
+                          </label>
+                          <input
+                            id="product-dispatch"
+                            type="text"
+                            value={productForm.dispatchTime}
+                            onChange={(e) =>
+                              setProductForm((p) => ({
+                                ...p,
+                                dispatchTime: e.target.value,
+                              }))
+                            }
+                            placeholder="Ready to post in 1–3 business days from Perth, WA"
+                            className="cosmic-input"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="product-sunlight-video"
+                            className="block font-display font-bold uppercase text-xs tracking-wider text-[#FFD166]"
+                          >
+                            Sunlight Video Clip URL (MP4 / WebM)
+                          </label>
+                          <input
+                            id="product-sunlight-video"
+                            type="url"
+                            value={productForm.sunlightVideoUrl}
+                            onChange={(e) =>
+                              setProductForm((p) => ({
+                                ...p,
+                                sunlightVideoUrl: e.target.value,
+                              }))
+                            }
+                            placeholder="https://... or /assets/sunlight-clip.mp4"
+                            className="cosmic-input text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="product-window-photos"
+                            className="block font-display font-bold uppercase text-xs tracking-wider text-[#00D4FF]"
+                          >
+                            Extra Window-Light Photo URLs (one per line)
+                          </label>
+                          <textarea
+                            id="product-window-photos"
+                            rows={2}
+                            value={productForm.windowLightPhotosText}
+                            onChange={(e) =>
+                              setProductForm((p) => ({
+                                ...p,
+                                windowLightPhotosText: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional extra window-light photo URLs"
+                            className="cosmic-input text-xs"
+                          />
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
@@ -1816,6 +1935,87 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       }
                                       placeholder="Indoor use only. Keep dry..."
                                       className="cosmic-input text-sm"
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Perth Dispatch Time + Sunlight Video Clip + Extra Window-Light Photos */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 rounded-2xl bg-white/5 border border-[#00D4FF]/35 p-3.5">
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                                      Perth Dispatch / Shipping Time
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={cardDraft.dispatchTime}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                dispatchTime: e.target.value,
+                                              }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="Ready to post in 1–3 business days from Perth, WA"
+                                      className="cosmic-input text-xs"
+                                    />
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#FFD166]">
+                                      Sunlight Video Clip URL (MP4 / WebM)
+                                    </label>
+                                    <input
+                                      type="url"
+                                      value={cardDraft.sunlightVideoUrl}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                sunlightVideoUrl: e.target.value,
+                                              }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="https://... or /assets/sunlight.mp4"
+                                      className="cosmic-input text-xs"
+                                    />
+                                  </div>
+
+                                  <div className="sm:col-span-2 space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <label className="block text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                                        Extra Window-Light Photos (one URL per line)
+                                      </label>
+                                      <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#00D4FF]/15 border border-[#00D4FF]/50 text-[11px] font-display font-bold uppercase text-[#00D4FF] hover:bg-[#00D4FF]/25 cursor-pointer">
+                                        <Upload className="w-3.5 h-3.5" />
+                                        Add Extra Photo
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          onChange={handleCardExtraPhotoUpload}
+                                          className="hidden"
+                                        />
+                                      </label>
+                                    </div>
+                                    <textarea
+                                      rows={2}
+                                      value={cardDraft.windowLightPhotosText}
+                                      onChange={(e) =>
+                                        setCardDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                windowLightPhotosText: e.target.value,
+                                              }
+                                            : prev,
+                                        )
+                                      }
+                                      placeholder="Paste extra window-light photo URLs (one per line) or click Add Extra Photo"
+                                      className="cosmic-input text-xs"
                                     />
                                   </div>
                                 </div>

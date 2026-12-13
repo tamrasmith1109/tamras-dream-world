@@ -1,0 +1,154 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  buildSsrProducts,
+  DEFAULT_SSR_SETTINGS,
+  escapeHtml,
+  renderPreRenderedHomeHtml,
+  renderPreRenderedProductHtml,
+} from '../src/utils/ssrHtml';
+import type { Product, StoreSettings } from '../src/types';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
+const MANIFEST_PATH = path.join(DIST_DIR, '.vite', 'manifest.json');
+const STORE_PATH = path.join(ROOT_DIR, '.data', 'store.json');
+
+interface ViteManifestEntry {
+  file: string;
+}
+
+async function readManifest(): Promise<Record<string, ViteManifestEntry>> {
+  try {
+    const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
+    return JSON.parse(raw) as Record<string, ViteManifestEntry>;
+  } catch {
+    return {};
+  }
+}
+
+async function readOptionalStore(): Promise<{
+  products: Product[] | null;
+  settings: StoreSettings;
+}> {
+  try {
+    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as {
+      products?: Product[] | null;
+      settings?: Partial<StoreSettings> | null;
+    };
+    return {
+      products: Array.isArray(parsed.products) ? parsed.products : null,
+      settings: {
+        ...DEFAULT_SSR_SETTINGS,
+        ...(parsed.settings && typeof parsed.settings === 'object'
+          ? parsed.settings
+          : {}),
+        // Never leak private studio email into static HTML templates
+        tamEmail: '',
+      },
+    };
+  } catch {
+    return { products: null, settings: DEFAULT_SSR_SETTINGS };
+  }
+}
+
+async function main() {
+  const templateHtml = await fs.readFile(
+    path.join(DIST_DIR, 'index.html'),
+    'utf8',
+  );
+  const manifest = await readManifest();
+  const { products: persistedProducts, settings } = await readOptionalStore();
+
+  const resolveAssetUrl = (assetPath: string): string => {
+    const clean = assetPath.replace(/^\/+/, '');
+    const entry = manifest[clean];
+    if (entry?.file) {
+      return `/${entry.file.replace(/^\/+/, '')}`;
+    }
+    return `/${clean}`;
+  };
+
+  const ssrProducts = buildSsrProducts(resolveAssetUrl, persistedProducts);
+
+  // 1. Pre-render Home page HTML
+  const homeHtml = renderPreRenderedHomeHtml(templateHtml, ssrProducts, settings);
+  await fs.writeFile(path.join(DIST_DIR, 'index.html'), homeHtml, 'utf8');
+
+  // 2. Pre-render every product page (/product/<slug>/index.html)
+  const productsOutBase = path.resolve(DIST_DIR, 'product');
+  await fs.mkdir(productsOutBase, { recursive: true });
+
+  const writtenSlugs = new Set<string>();
+  for (const product of ssrProducts) {
+    if (!product.slug || writtenSlugs.has(product.slug)) continue;
+    writtenSlugs.add(product.slug);
+
+    const productDir = path.resolve(productsOutBase, product.slug);
+    if (!productDir.startsWith(`${productsOutBase}${path.sep}`)) {
+      throw new Error(`Refusing unsafe product slug path: ${product.slug}`);
+    }
+    await fs.mkdir(productDir, { recursive: true });
+    const productHtml = renderPreRenderedProductHtml(
+      templateHtml,
+      product,
+      ssrProducts,
+      settings,
+    );
+    await fs.writeFile(path.join(productDir, 'index.html'), productHtml, 'utf8');
+  }
+
+  // 3. Generate sitemap.xml and robots.txt for all pre-rendered pages
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const staticUrls = [
+    { loc: `${origin}/`, priority: '1.0', changefreq: 'weekly' },
+    { loc: `${origin}/custom`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/about`, priority: '0.7', changefreq: 'monthly' },
+    { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
+  ];
+
+  const productUrls = Array.from(writtenSlugs).map((slug) => ({
+    loc: `${origin}/product/${slug}`,
+    priority: '0.85',
+    changefreq: 'weekly',
+  }));
+
+  const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${[...staticUrls, ...productUrls]
+  .map(
+    (entry) => `  <url>
+    <loc>${escapeHtml(entry.loc)}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>`,
+  )
+  .join('\n')}
+</urlset>
+`;
+  await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
+  await fs.writeFile(
+    path.join(DIST_DIR, 'robots.txt'),
+    `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+    'utf8',
+  );
+
+  console.log(
+    `Pre-rendered dist/index.html + ${writtenSlugs.size} product pages (/product/<slug>) + sitemap.xml`,
+  );
+}
+
+main().catch((err) => {
+  console.error('Pre-render failed:', err);
+  process.exit(1);
+});

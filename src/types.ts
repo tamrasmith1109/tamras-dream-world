@@ -2,6 +2,7 @@ export type ProductCategory = 'sun_catcher' | 'dream_catcher' | 'custom';
 
 export interface Product {
   id: string;
+  slug?: string;
   productNumber?: number;
   name: string;
   category: ProductCategory;
@@ -12,8 +13,11 @@ export interface Product {
   details: string;
   whatsIncluded?: string;
   care?: string;
+  dispatchTime?: string;
   imageUrl: string;
   imageAltText?: string;
+  windowLightPhotos?: string[];
+  sunlightVideoUrl?: string;
   price: string; // Empty string => "Price Coming Soon"
   featured: boolean;
   inStock: boolean;
@@ -21,8 +25,13 @@ export interface Product {
   updatedAt?: unknown;
 }
 
+export type CustomPieceType =
+  | 'Sun Catcher'
+  | 'Dream Catcher'
+  | 'Macrame Wall Hanging';
+
 export interface CustomSpec {
-  pieceType: 'Sun Catcher' | 'Dream Catcher';
+  pieceType: CustomPieceType;
   coloursWanted: string;
   size: 'Small' | 'Medium' | 'Large';
   budgetOrDate: string;
@@ -128,7 +137,7 @@ export interface SubscriberRecord {
   createdAt?: { seconds: number; nanoseconds: number } | string;
 }
 
-export type PageView = 'home' | 'about' | 'custom' | 'contact';
+export type PageView = 'home' | 'product' | 'about' | 'custom' | 'contact';
 
 export type ActiveModal =
   | 'none'

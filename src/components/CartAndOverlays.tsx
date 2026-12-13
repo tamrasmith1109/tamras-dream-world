@@ -28,6 +28,7 @@ import {
   getCustomOrderPrice,
 } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
+import { getProductSlug } from '../utils/productSlug';
 import {
   PayPalCheckoutButtons,
   type PayPalCapturedResult,
@@ -76,7 +77,11 @@ interface CartAndOverlaysProps {
   onSetModal: (modal: ActiveModal) => void;
   onNavigate: (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: {
+      category?: 'all' | ProductCategory;
+      scrollToShop?: boolean;
+      productSlug?: string;
+    },
   ) => void;
   products: Product[];
   settings: StoreSettings;
@@ -476,7 +481,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               <div className="text-center py-8 space-y-4">
                 <p className="text-sm text-[#E9D5FF]">
                   No matching pieces found for &ldquo;{searchTerm}&rdquo;. Try another
-                  colour or let Tam craft a bespoke piece!
+                  colour or ask Tamra to make a custom piece in your colours!
                 </p>
                 <button
                   type="button"
@@ -501,22 +506,33 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     key={item.id}
                     className="flex items-center gap-4 p-3 rounded-2xl bg-white/5 border border-white/10 hover:border-[#FF2E9A]/60 transition-colors"
                   >
-                    <img
-                      src={item.imageUrl}
-                      alt={item.imageAltText || item.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-16 h-16 rounded-xl object-cover shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-display font-bold text-white truncate">
-                        {item.name}
-                      </p>
-                      <p className="text-xs text-[#00D4FF] truncate">{item.colours}</p>
-                      <p className="text-xs font-bold text-[#00FF9D] mt-0.5">
-                        {item.inStock === false ? 'Sold Out' : pInfo.label}
-                      </p>
-                    </div>
+                    <a
+                      href={`/product/${getProductSlug(item)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const slug = getProductSlug(item);
+                        onClose();
+                        onNavigate('product', { productSlug: slug });
+                      }}
+                      className="flex items-center gap-4 flex-1 min-w-0 group"
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.imageAltText || item.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-16 h-16 rounded-xl object-cover shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-display font-bold text-white group-hover:text-[#00D4FF] truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-xs text-[#00D4FF] truncate">{item.colours}</p>
+                        <p className="text-xs font-bold text-[#00FF9D] mt-0.5">
+                          {item.inStock === false ? 'Sold Out' : pInfo.label}
+                        </p>
+                      </div>
+                    </a>
                     <button
                       type="button"
                       disabled={item.inStock === false}
@@ -598,17 +614,37 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   key={item.id}
                   className="p-3.5 rounded-2xl bg-white/5 border border-[#FF2E9A]/35 flex gap-3.5 items-center"
                 >
-                  <img
-                    src={item.imageUrl}
-                    alt={item.imageAltText || item.name}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-20 h-20 rounded-xl object-cover shrink-0"
-                  />
+                  <a
+                    href={`/product/${getProductSlug(item)}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const slug = getProductSlug(item);
+                      onClose();
+                      onNavigate('product', { productSlug: slug });
+                    }}
+                    className="shrink-0"
+                  >
+                    <img
+                      src={item.imageUrl}
+                      alt={item.imageAltText || item.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-20 h-20 rounded-xl object-cover"
+                    />
+                  </a>
                   <div className="flex-1 min-w-0 space-y-1">
-                    <p className="font-display font-bold text-sm text-white truncate">
+                    <a
+                      href={`/product/${getProductSlug(item)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const slug = getProductSlug(item);
+                        onClose();
+                        onNavigate('product', { productSlug: slug });
+                      }}
+                      className="font-display font-bold text-sm text-white hover:text-[#00D4FF] truncate block"
+                    >
                       {item.name}
-                    </p>
+                    </a>
                     <p className="text-xs text-[#00FF9D] font-bold">
                       {item.inStock === false
                         ? 'Currently Sold Out'

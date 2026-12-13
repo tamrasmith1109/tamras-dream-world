@@ -329,6 +329,12 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
       count: analytics.pageViews?.home || 0,
     },
     {
+      id: 'product',
+      label: 'Product Pages',
+      color: 'from-[#FF6FB5] to-[#00D4FF]',
+      count: analytics.pageViews?.product || 0,
+    },
+    {
       id: 'custom',
       label: 'Custom Dream & Sun Catchers',
       color: 'from-[#FF2E9A] to-[#FFD166]',

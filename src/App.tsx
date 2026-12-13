@@ -24,6 +24,11 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { ShopSection } from './components/ShopSection';
 import { TestimonialsNewsletterFooter } from './components/TestimonialsNewsletterFooter';
+import {
+  findProductBySlug,
+  getProductSlug,
+  slugifyText,
+} from './utils/productSlug';
 import type {
   ActiveModal,
   AnalyticsProductAction,
@@ -41,6 +46,11 @@ import type {
 } from './types';
 
 // Lazy-load secondary pages & heavy modals to keep initial Home load super fast
+const ProductPageSection = lazy(() =>
+  import('./components/ProductPageSection').then((m) => ({
+    default: m.ProductPageSection,
+  })),
+);
 const AboutTamSection = lazy(() =>
   import('./components/AboutTamSection').then((m) => ({
     default: m.AboutTamSection,
@@ -70,32 +80,56 @@ const AdminPanel = lazy(() =>
 const CART_STORAGE_KEY = 'tdw_cart_v1';
 const WISHLIST_STORAGE_KEY = 'tdw_wishlist_v1';
 
-const PAGE_PATHS: Record<PageView, string> = {
+const PAGE_PATHS: Record<Exclude<PageView, 'product'>, string> = {
   home: '/',
   about: '/about',
   custom: '/custom',
   contact: '/contact',
 };
 
-const PAGE_TITLES: Record<PageView, string> = {
+const PAGE_TITLES: Record<Exclude<PageView, 'product'>, string> = {
   home: "Tam's Dream World — Handmade Sun Catchers & Dream Catchers",
-  about: "About Tamra — Tam's Dream World",
-  custom: "Custom Dream Catchers & Sun Catchers — Tam's Dream World",
-  contact: "Email Tam Directly — Tam's Dream World",
+  about: "About Tamra — Handmade in Perth, WA | Tam's Dream World",
+  custom: "Custom Sun Catchers & Dream Catchers — Tam's Dream World",
+  contact: "Message Tamra — Perth Studio | Tam's Dream World",
 };
 
-function getPageFromPathname(pathname: string): PageView {
-  const clean = pathname.replace(/\/+$/, '').toLowerCase();
-  if (clean === '/about' || clean === '/about-tam' || clean === '/about-tamra') {
-    return 'about';
+const PAGE_DESCRIPTIONS: Record<Exclude<PageView, 'product'>, string> = {
+  home: "Handmade crystal sun catchers, dream catchers, and macrame wall hangings by Tamra in Perth, WA. Ready-made pieces dispatch in 1–3 business days.",
+  about: "Meet Tamra, maker behind Tam's Dream World in Perth, Western Australia. Every crystal sun catcher and woven dream catcher is knotted and finished by hand.",
+  custom: "Order a custom sun catcher, dream catcher, or macrame wall hanging from Perth, WA. From AU$45.00 with a 5–10 business day handmade turnaround.",
+  contact: "Email Tamra in Perth, Western Australia about crystal sun catchers, dream catchers, macrame wall hangings, or custom colour requests.",
+};
+
+function getRouteFromPathname(pathname: string): {
+  page: PageView;
+  productSlug: string | null;
+} {
+  const clean = pathname.replace(/\/+$/, '');
+  const lower = clean.toLowerCase();
+  const productMatch = /^\/product\/([^/]+)$/i.exec(clean);
+  if (productMatch) {
+    let decoded = productMatch[1];
+    try {
+      decoded = decodeURIComponent(productMatch[1]);
+    } catch {
+      decoded = productMatch[1];
+    }
+    return {
+      page: 'product',
+      productSlug: slugifyText(decoded) || 'handmade-piece',
+    };
   }
-  if (clean === '/custom' || clean === '/custom-orders') {
-    return 'custom';
+  if (lower === '/about' || lower === '/about-tam' || lower === '/about-tamra') {
+    return { page: 'about', productSlug: null };
   }
-  if (clean === '/contact' || clean === '/email-tam') {
-    return 'contact';
+  if (lower === '/custom' || lower === '/custom-orders') {
+    return { page: 'custom', productSlug: null };
   }
-  return 'home';
+  if (lower === '/contact' || lower === '/email-tam') {
+    return { page: 'contact', productSlug: null };
+  }
+  return { page: 'home', productSlug: null };
 }
 
 function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): CartItem[] {
@@ -150,10 +184,13 @@ const PageLoaderFallback: React.FC = () => (
 );
 
 function StorefrontApp() {
-  const [activePage, setActivePage] = useState<PageView>(() =>
+  const initialRoute =
     typeof window !== 'undefined'
-      ? getPageFromPathname(window.location.pathname)
-      : 'home',
+      ? getRouteFromPathname(window.location.pathname)
+      : { page: 'home' as PageView, productSlug: null };
+  const [activePage, setActivePage] = useState<PageView>(initialRoute.page);
+  const [activeProductSlug, setActiveProductSlug] = useState<string | null>(
+    initialRoute.productSlug,
   );
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
@@ -203,7 +240,12 @@ function StorefrontApp() {
   });
   const [focusedProductId, setFocusedProductId] = useState<string | null>(null);
   const initialVisitTrackedRef = useRef(false);
-  const lastTrackedPageRef = useRef<PageView | null>(null);
+  const lastTrackedRouteRef = useRef<string | null>(null);
+
+  const activeProduct =
+    activePage === 'product' && activeProductSlug
+      ? findProductBySlug(products, activeProductSlug)
+      : undefined;
 
   // Apply products update AND immediately sync any matching items in Cart & Wishlist
   const handleProductsChange = useCallback((nextProducts: Product[]) => {
@@ -216,14 +258,52 @@ function StorefrontApp() {
     });
   }, []);
 
-  // Update browser tab title & listen for Back/Forward navigation
+  // Sync browser tab title, meta description & canonical URL across pages and products
   useEffect(() => {
-    document.title = PAGE_TITLES[activePage];
-  }, [activePage]);
+    const baseDomain = (settings.domain || 'tamsdreamworld.com')
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, '');
+    let nextTitle: string;
+    let nextDesc: string;
+    let nextCanonicalPath = '/';
+
+    if (activePage === 'product') {
+      if (activeProduct) {
+        const cleanPrice = activeProduct.price.trim();
+        const priceLabel =
+          settings.enableRealPrices && cleanPrice
+            ? ` — ${settings.currencySymbol || 'AU$'}${cleanPrice}`
+            : '';
+        nextTitle = `${activeProduct.name}${priceLabel} | Tam's Dream World`;
+        nextDesc = `${activeProduct.name} handmade by Tamra in Perth, WA. ${activeProduct.size}. ${activeProduct.materials}.`;
+        nextCanonicalPath = `/product/${getProductSlug(activeProduct)}`;
+      } else {
+        nextTitle = "Handmade Piece — Tam's Dream World";
+        nextDesc = PAGE_DESCRIPTIONS.home;
+        nextCanonicalPath = activeProductSlug
+          ? `/product/${activeProductSlug}`
+          : '/';
+      }
+    } else {
+      nextTitle = PAGE_TITLES[activePage];
+      nextDesc = PAGE_DESCRIPTIONS[activePage];
+      nextCanonicalPath = PAGE_PATHS[activePage];
+    }
+
+    document.title = nextTitle;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', nextDesc.slice(0, 160));
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) {
+      canonicalEl.setAttribute('href', `https://${baseDomain}${nextCanonicalPath}`);
+    }
+  }, [activePage, activeProduct, activeProductSlug, settings.domain, settings.enableRealPrices, settings.currencySymbol]);
 
   useEffect(() => {
     const onPopState = () => {
-      setActivePage(getPageFromPathname(window.location.pathname));
+      const next = getRouteFromPathname(window.location.pathname);
+      setActivePage(next.page);
+      setActiveProductSlug(next.productSlug);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', onPopState);
@@ -242,19 +322,42 @@ function StorefrontApp() {
   const handleNavigate = useCallback(
     (
       page: PageView,
-      options?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+      options?: {
+        category?: 'all' | ProductCategory;
+        scrollToShop?: boolean;
+        productSlug?: string;
+      },
     ) => {
       if (options?.category) {
         setSelectedCategory(options.category);
       }
 
-      const targetPath = PAGE_PATHS[page];
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState({ page }, '', targetPath);
+      if (page === 'product' && options?.productSlug) {
+        const cleanSlug = slugifyText(options.productSlug) || 'handmade-piece';
+        const targetPath = `/product/${cleanSlug}`;
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState(
+            { page: 'product', productSlug: cleanSlug },
+            '',
+            targetPath,
+          );
+        }
+        setActiveProductSlug(cleanSlug);
+        setActivePage('product');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
-      setActivePage(page);
 
-      if (page === 'home' && options?.scrollToShop) {
+      const fallbackPage: Exclude<PageView, 'product'> =
+        page === 'product' ? 'home' : page;
+      const targetPath = PAGE_PATHS[fallbackPage];
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ page: fallbackPage }, '', targetPath);
+      }
+      setActiveProductSlug(null);
+      setActivePage(fallbackPage);
+
+      if (fallbackPage === 'home' && options?.scrollToShop) {
         requestAnimationFrame(() => {
           setTimeout(() => {
             const shopEl = document.getElementById('shop');
@@ -299,7 +402,7 @@ function StorefrontApp() {
 
     if (!initialVisitTrackedRef.current) {
       initialVisitTrackedRef.current = true;
-      lastTrackedPageRef.current = activePage;
+      lastTrackedRouteRef.current = `${activePage}:${activeProductSlug || ''}`;
       trackSiteVisit(activePage).then((summary) => {
         if (active) setAnalyticsSummary(summary);
       });
@@ -314,11 +417,12 @@ function StorefrontApp() {
     };
   }, [handleProductsChange]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Track clean page navigations (About, Custom, Contact, Home)
+  // Track clean page navigations (Home, Product, About, Custom, Contact)
   useEffect(() => {
     if (!initialVisitTrackedRef.current) return;
-    if (lastTrackedPageRef.current === activePage) return;
-    lastTrackedPageRef.current = activePage;
+    const routeKey = `${activePage}:${activeProductSlug || ''}`;
+    if (lastTrackedRouteRef.current === routeKey) return;
+    lastTrackedRouteRef.current = routeKey;
     let active = true;
     trackPageView(activePage).then((summary) => {
       if (active) setAnalyticsSummary(summary);
@@ -326,7 +430,7 @@ function StorefrontApp() {
     return () => {
       active = false;
     };
-  }, [activePage]);
+  }, [activePage, activeProductSlug]);
 
   // Real-time cross-tab & same-tab sync so Admin edits update all storefront views instantly
   useEffect(() => {
@@ -421,10 +525,15 @@ function StorefrontApp() {
 
   const handleJumpToTrendingProduct = useCallback(
     (productId: string) => {
+      const target = products.find((p) => p.id === productId);
+      if (target) {
+        handleNavigate('product', { productSlug: getProductSlug(target) });
+        return;
+      }
       handleNavigate('home', { category: 'all', scrollToShop: true });
       setFocusedProductId(productId);
     },
-    [handleNavigate],
+    [handleNavigate, products],
   );
 
   const notifyUser = useCallback((msg: string) => {
@@ -599,6 +708,54 @@ function StorefrontApp() {
               onClearFocusedProduct={() => setFocusedProductId(null)}
             />
           </>
+        )}
+
+        {activePage === 'product' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            {activeProduct ? (
+              <ProductPageSection
+                product={activeProduct}
+                allProducts={products}
+                settings={settings}
+                cart={cart}
+                wishlistIds={wishlistIds}
+                analyticsSummary={analyticsSummary}
+                onNavigate={handleNavigate}
+                onToggleWishlist={handleToggleWishlist}
+                onAddToCart={handleAddToCart}
+                onBuyNowWithPayPal={handleBuyNowWithPayPal}
+                onTrackProductClick={handleTrackProductClick}
+              />
+            ) : (
+              <section className="py-16 px-4 text-center max-w-xl mx-auto space-y-5">
+                <h1 className="font-display font-black uppercase text-2xl sm:text-3xl heading-cosmic">
+                  Piece Not Found
+                </h1>
+                <p className="text-sm text-[#E9D5FF]">
+                  This handmade piece may have sold out or moved. Browse all ready-to-ship
+                  sun catchers and dream catchers in the gallery, or request a custom version.
+                </p>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleNavigate('home', { category: 'all', scrollToShop: true })
+                    }
+                    className="btn-neon-primary text-xs px-6"
+                  >
+                    Back to Gallery
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('custom')}
+                    className="btn-neon-green text-xs px-6"
+                  >
+                    Order Custom Piece
+                  </button>
+                </div>
+              </section>
+            )}
+          </Suspense>
         )}
 
         {activePage === 'about' && (
