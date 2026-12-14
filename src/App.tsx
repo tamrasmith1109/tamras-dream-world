@@ -33,6 +33,7 @@ import {
   getProductsForCollection,
   isCollectionRouteSlug,
 } from './data/seoCollections';
+import { findSeoGuideBySlug } from './data/guidesData';
 import { applyDynamicSeoMeta } from './utils/seoMeta';
 import type {
   ActiveModal,
@@ -112,12 +113,39 @@ const SeoCollectionPage = lazy(() =>
     default: m.SeoCollectionPage,
   })),
 );
+const RoomVisualizerPage = lazy(() =>
+  import('./components/RoomVisualizerPage').then((m) => ({
+    default: m.RoomVisualizerPage,
+  })),
+);
+const MeaningsGuidePage = lazy(() =>
+  import('./components/MeaningsGuidePage').then((m) => ({
+    default: m.MeaningsGuidePage,
+  })),
+);
+const GiftHintConfiguratorPage = lazy(() =>
+  import('./components/GiftHintConfiguratorPage').then((m) => ({
+    default: m.GiftHintConfiguratorPage,
+  })),
+);
+const SeoGuidesHubPage = lazy(() =>
+  import('./components/SeoGuidesHubPage').then((m) => ({
+    default: m.SeoGuidesHubPage,
+  })),
+);
 
 const CART_STORAGE_KEY = 'tdw_cart_v1';
 const WISHLIST_STORAGE_KEY = 'tdw_wishlist_v1';
 
-const PAGE_PATHS: Record<Exclude<PageView, 'product' | 'collection'>, string> = {
+const PAGE_PATHS: Record<
+  Exclude<PageView, 'product' | 'collection' | 'guide_article'>,
+  string
+> = {
   home: '/',
+  visualizer: '/visualizer',
+  meanings: '/meanings',
+  hint: '/hint',
+  guides: '/guides',
   about: '/about',
   custom: '/custom',
   contact: '/contact',
@@ -128,6 +156,7 @@ function getRouteFromPathname(pathname: string): {
   page: PageView;
   productSlug: string | null;
   collectionSlug: string | null;
+  guideSlug: string | null;
   isFinder: boolean;
 } {
   const clean = pathname.replace(/\/+$/, '');
@@ -144,8 +173,41 @@ function getRouteFromPathname(pathname: string): {
       page: 'product',
       productSlug: slugifyText(decoded) || 'handmade-piece',
       collectionSlug: null,
+      guideSlug: null,
       isFinder: false,
     };
+  }
+  const guideMatch = /^\/guides\/([^/]+)$/i.exec(lower);
+  if (guideMatch) {
+    const matchedGuide = findSeoGuideBySlug(guideMatch[1]);
+    if (matchedGuide) {
+      return {
+        page: 'guide_article',
+        productSlug: null,
+        collectionSlug: null,
+        guideSlug: matchedGuide.slug,
+        isFinder: false,
+      };
+    }
+    return {
+      page: 'guides',
+      productSlug: null,
+      collectionSlug: null,
+      guideSlug: null,
+      isFinder: false,
+    };
+  }
+  if (lower === '/guides') {
+    return { page: 'guides', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+  }
+  if (lower === '/visualizer') {
+    return { page: 'visualizer', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+  }
+  if (lower === '/meanings') {
+    return { page: 'meanings', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+  }
+  if (lower === '/hint') {
+    return { page: 'hint', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
   }
   const matchedCollectionSlug = isCollectionRouteSlug(lower);
   if (matchedCollectionSlug) {
@@ -153,25 +215,26 @@ function getRouteFromPathname(pathname: string): {
       page: 'collection',
       productSlug: null,
       collectionSlug: matchedCollectionSlug,
+      guideSlug: null,
       isFinder: false,
     };
   }
   if (lower === '/finder') {
-    return { page: 'home', productSlug: null, collectionSlug: null, isFinder: true };
+    return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: true };
   }
   if (lower === '/promo-helper') {
-    return { page: 'promo_helper', productSlug: null, collectionSlug: null, isFinder: false };
+    return { page: 'promo_helper', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
   }
   if (lower === '/about' || lower === '/about-tam' || lower === '/about-tamra') {
-    return { page: 'about', productSlug: null, collectionSlug: null, isFinder: false };
+    return { page: 'about', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
   }
   if (lower === '/custom' || lower === '/custom-orders') {
-    return { page: 'custom', productSlug: null, collectionSlug: null, isFinder: false };
+    return { page: 'custom', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
   }
   if (lower === '/contact' || lower === '/email-tam') {
-    return { page: 'contact', productSlug: null, collectionSlug: null, isFinder: false };
+    return { page: 'contact', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
   }
-  return { page: 'home', productSlug: null, collectionSlug: null, isFinder: false };
+  return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
 }
 
 function getInitialQueryState(): {
@@ -256,13 +319,22 @@ function StorefrontApp() {
   const initialRoute =
     typeof window !== 'undefined'
       ? getRouteFromPathname(window.location.pathname)
-      : { page: 'home' as PageView, productSlug: null, collectionSlug: null, isFinder: false };
+      : {
+          page: 'home' as PageView,
+          productSlug: null,
+          collectionSlug: null,
+          guideSlug: null,
+          isFinder: false,
+        };
   const [activePage, setActivePage] = useState<PageView>(initialRoute.page);
   const [activeProductSlug, setActiveProductSlug] = useState<string | null>(
     initialRoute.productSlug,
   );
   const [activeCollectionSlug, setActiveCollectionSlug] = useState<string | null>(
     initialRoute.collectionSlug,
+  );
+  const [activeGuideSlug, setActiveGuideSlug] = useState<string | null>(
+    initialRoute.guideSlug,
   );
   const [isFinderRoute, setIsFinderRoute] = useState<boolean>(initialRoute.isFinder);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
@@ -335,6 +407,11 @@ function StorefrontApp() {
       ? findSeoCollectionBySlug(activeCollectionSlug)
       : undefined;
 
+  const activeGuide =
+    activePage === 'guide_article' && activeGuideSlug
+      ? findSeoGuideBySlug(activeGuideSlug)
+      : undefined;
+
   // Apply products update AND immediately sync any matching items in Cart & Wishlist
   const handleProductsChange = useCallback((nextProducts: Product[]) => {
     setProducts(nextProducts);
@@ -357,6 +434,7 @@ function StorefrontApp() {
       collectionProducts: activeCollection
         ? getProductsForCollection(products, activeCollection)
         : undefined,
+      guide: activeGuide,
       settings,
       productsCount: products.length,
     });
@@ -366,6 +444,7 @@ function StorefrontApp() {
     activeProduct,
     activeProductSlug,
     activeCollection,
+    activeGuide,
     products,
     settings,
   ]);
@@ -376,6 +455,7 @@ function StorefrontApp() {
       setActivePage(next.page);
       setActiveProductSlug(next.productSlug);
       setActiveCollectionSlug(next.collectionSlug);
+      setActiveGuideSlug(next.guideSlug);
       setIsFinderRoute(next.isFinder);
       if (next.isFinder) {
         setActiveModal('quiz');
@@ -403,6 +483,7 @@ function StorefrontApp() {
         scrollToShop?: boolean;
         productSlug?: string;
         collectionSlug?: string;
+        guideSlug?: string;
       },
     ) => {
       if (options?.category) {
@@ -422,6 +503,7 @@ function StorefrontApp() {
         }
         setActiveProductSlug(cleanSlug);
         setActiveCollectionSlug(null);
+        setActiveGuideSlug(null);
         setActivePage('product');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -440,20 +522,47 @@ function StorefrontApp() {
           }
           setActiveProductSlug(null);
           setActiveCollectionSlug(matched.slug);
+          setActiveGuideSlug(null);
           setActivePage('collection');
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
       }
 
-      const fallbackPage: Exclude<PageView, 'product' | 'collection'> =
-        page === 'product' || page === 'collection' ? 'home' : page;
+      if (page === 'guide_article' && options?.guideSlug) {
+        const matchedGuide = findSeoGuideBySlug(options.guideSlug);
+        if (matchedGuide) {
+          const targetPath = `/guides/${matchedGuide.slug}`;
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState(
+              { page: 'guide_article', guideSlug: matchedGuide.slug },
+              '',
+              targetPath,
+            );
+          }
+          setActiveProductSlug(null);
+          setActiveCollectionSlug(null);
+          setActiveGuideSlug(matchedGuide.slug);
+          setActivePage('guide_article');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
+
+      const fallbackPage: Exclude<
+        PageView,
+        'product' | 'collection' | 'guide_article'
+      > =
+        page === 'product' || page === 'collection' || page === 'guide_article'
+          ? 'home'
+          : page;
       const targetPath = PAGE_PATHS[fallbackPage];
       if (window.location.pathname !== targetPath) {
         window.history.pushState({ page: fallbackPage }, '', targetPath);
       }
       setActiveProductSlug(null);
       setActiveCollectionSlug(null);
+      setActiveGuideSlug(null);
       setActivePage(fallbackPage);
 
       if (fallbackPage === 'home' && options?.scrollToShop) {
@@ -876,6 +985,55 @@ function StorefrontApp() {
               onAddToCart={handleAddToCart}
               onBuyNowWithPayPal={handleBuyNowWithPayPal}
               onOpenPolicy={setActivePolicy}
+              onTrackProductClick={handleTrackProductClick}
+            />
+          </Suspense>
+        )}
+
+        {activePage === 'visualizer' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <RoomVisualizerPage
+              products={products}
+              settings={settings}
+              onNavigate={handleNavigate}
+              onAddToCart={handleAddToCart}
+              onTrackProductClick={handleTrackProductClick}
+            />
+          </Suspense>
+        )}
+
+        {activePage === 'meanings' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <MeaningsGuidePage
+              products={products}
+              settings={settings}
+              onNavigate={handleNavigate}
+              onTrackProductClick={handleTrackProductClick}
+            />
+          </Suspense>
+        )}
+
+        {activePage === 'hint' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <GiftHintConfiguratorPage
+              products={products}
+              settings={settings}
+              onNavigate={handleNavigate}
+              onAddToCart={handleAddToCart}
+              onBuyNowWithPayPal={handleBuyNowWithPayPal}
+              onAddCustomToCart={handleAddCustomToCart}
+              onTrackProductClick={handleTrackProductClick}
+            />
+          </Suspense>
+        )}
+
+        {(activePage === 'guides' || activePage === 'guide_article') && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <SeoGuidesHubPage
+              article={activePage === 'guide_article' ? activeGuide : undefined}
+              products={products}
+              settings={settings}
+              onNavigate={handleNavigate}
               onTrackProductClick={handleTrackProductClick}
             />
           </Suspense>

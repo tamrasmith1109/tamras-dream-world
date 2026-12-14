@@ -1,4 +1,5 @@
 import { getProductSlug, sanitizeMediaUrl } from './productSlug';
+import type { SeoGuideArticle } from '../data/guidesData';
 import type { SeoCollectionConfig } from '../data/seoCollections';
 import type { PageView, Product, StoreSettings } from '../types';
 
@@ -94,6 +95,7 @@ export function applyDynamicSeoMeta(params: {
   productSlug?: string | null;
   collection?: SeoCollectionConfig;
   collectionProducts?: Product[];
+  guide?: SeoGuideArticle;
   settings: StoreSettings;
   productsCount?: number;
 }): void {
@@ -107,6 +109,7 @@ export function applyDynamicSeoMeta(params: {
       productSlug,
       collection,
       collectionProducts,
+      guide,
       settings,
     } = params;
     const origin = resolveOrigin(settings);
@@ -272,8 +275,57 @@ export function applyDynamicSeoMeta(params: {
       return;
     }
 
+    if (page === 'guide_article' && guide) {
+      const canonicalUrl = `${origin}/guides/${guide.slug}`;
+      const ogImage = `${origin}/og-image.jpg`;
+      document.title = guide.metaTitle;
+      upsertMeta('name', 'description', guide.metaDescription.slice(0, 160));
+      upsertCanonical(canonicalUrl);
+      upsertMeta('property', 'og:site_name', "Tam's Dream World");
+      upsertMeta('property', 'og:type', 'article');
+      upsertMeta('property', 'og:title', guide.metaTitle);
+      upsertMeta('property', 'og:description', guide.metaDescription);
+      upsertMeta('property', 'og:url', canonicalUrl);
+      upsertMeta('property', 'og:image', ogImage);
+      upsertMeta('name', 'twitter:card', 'summary_large_image');
+      upsertMeta('name', 'twitter:title', guide.metaTitle);
+      upsertMeta('name', 'twitter:description', guide.metaDescription);
+      upsertMeta('name', 'twitter:image', ogImage);
+
+      const schemas: Record<string, unknown>[] = [
+        localBusinessSchema,
+        {
+          '@type': 'Article',
+          headline: guide.title,
+          description: guide.metaDescription,
+          datePublished: guide.publishedDate,
+          dateModified: guide.publishedDate,
+          mainEntityOfPage: canonicalUrl,
+          image: ogImage,
+          author: { '@type': 'Person', name: 'Tamra' },
+          publisher: {
+            '@type': 'Organization',
+            name: "Tam's Dream World",
+            logo: { '@type': 'ImageObject', url: ogImage },
+          },
+        },
+      ];
+      if (guide.faqs.length > 0) {
+        schemas.push({
+          '@type': 'FAQPage',
+          mainEntity: guide.faqs.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+          })),
+        });
+      }
+      upsertJsonLd(schemas);
+      return;
+    }
+
     const pageConfigs: Record<
-      Exclude<PageView, 'product' | 'collection' | 'promo_helper'>,
+      Exclude<PageView, 'product' | 'collection' | 'guide_article' | 'promo_helper'>,
       { path: string; title: string; description: string }
     > = {
       home: {
@@ -281,6 +333,30 @@ export function applyDynamicSeoMeta(params: {
         title: "Tam's Dream World – Handmade Dream Catchers & Sun Catchers Perth",
         description:
           'Shop handmade dream catchers, K9 crystal sun catchers, and macrame wall hangings crafted in Perth, WA. 1–3 day tracked AU shipping (free over AU$80).',
+      },
+      visualizer: {
+        path: '/visualizer',
+        title: "Interactive Room Wall Visualizer (32cm–80cm) | Tam's Dream World",
+        description:
+          'Preview all 48 handmade Perth dream catchers and crystal sun catchers on 4 sunlit Australian room walls or upload your own wall photo at true 32cm–80cm scale.',
+      },
+      meanings: {
+        path: '/meanings',
+        title: "Crystal, Colour & Dreamcatcher Symbol Meaning Guide | Tam's Dream World",
+        description:
+          'Searchable guide to K9 crystal prisms, amethyst, rose quartz, copper Tree of Life, crescent moons, owls, and dreamcatcher colour meanings with matching Perth pieces.',
+      },
+      hint: {
+        path: '/hint',
+        title: "Drop a Gift Hint & Custom Dream Piece Builder | Tam's Dream World",
+        description:
+          'Send a shareable gift hint link for any of 48 handmade pieces or build a custom Perth dream catcher or sun catcher from AU$45 by choosing shape, colours, and crystals.',
+      },
+      guides: {
+        path: '/guides',
+        title: "Perth & Australian Home Decor Guides | Tam's Dream World",
+        description:
+          'Practical Australian styling guides for hanging crystal sun catchers, Perth housewarming gifts under AU$50, nursery wall safety, and dreamcatcher drop sizing.',
       },
       about: {
         path: '/about',
@@ -316,7 +392,7 @@ export function applyDynamicSeoMeta(params: {
               title: "Handmade Piece | Tam's Dream World",
               description: pageConfigs.home.description,
             }
-          : page === 'collection'
+          : page === 'collection' || page === 'guide_article'
             ? pageConfigs.home
             : pageConfigs[page];
 
@@ -347,6 +423,30 @@ export function applyDynamicSeoMeta(params: {
             text: item.answer,
           },
         })),
+      });
+    } else if (page === 'visualizer' || page === 'hint') {
+      schemas.push({
+        '@type': 'WebApplication',
+        name: cfg.title,
+        url: canonicalUrl,
+        applicationCategory: 'LifestyleApplication',
+        operatingSystem: 'All',
+        description: cfg.description,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'AUD' },
+      });
+    } else if (page === 'meanings') {
+      schemas.push({
+        '@type': 'CollectionPage',
+        name: cfg.title,
+        url: canonicalUrl,
+        description: cfg.description,
+      });
+    } else if (page === 'guides') {
+      schemas.push({
+        '@type': 'Blog',
+        name: "Tam's Dream World Perth & Decor Guides",
+        url: canonicalUrl,
+        description: cfg.description,
       });
     }
 

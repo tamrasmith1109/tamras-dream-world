@@ -1,5 +1,10 @@
 import { CATALOG_RAW_PRODUCTS, type RawCatalogProduct } from '../data/catalogRaw';
 import {
+  SEO_GUIDES,
+  type SeoGuideArticle,
+} from '../data/guidesData';
+import { MEANING_ENTRIES } from '../data/meaningsData';
+import {
   deriveProductAestheticTags,
   getNumericAudPrice,
   SEO_COLLECTIONS,
@@ -337,6 +342,12 @@ export function renderPreRenderedHomeHtml(
         ${cardsHtml}
       </section>
       <footer style="margin-top:36px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.14);">
+        <nav aria-label="Interactive tools and Perth decor guides" style="font-size:13px;margin-bottom:14px;">
+          <a href="/visualizer" style="color:#FF6FB5;margin-right:14px;">Room Wall Visualizer</a>
+          <a href="/meanings" style="color:#FF6FB5;margin-right:14px;">Crystal &amp; Colour Meanings</a>
+          <a href="/hint" style="color:#FF6FB5;margin-right:14px;">Drop a Gift Hint &amp; Custom Builder</a>
+          <a href="/guides" style="color:#FF6FB5;margin-right:14px;">Perth Decor Guides</a>
+        </nav>
         <h2 style="font-size:16px;margin:0 0 10px;color:#7CF2C0;">Popular Perth Gift &amp; Decor Collections</h2>
         <nav aria-label="Gift and decor collections" style="font-size:13px;">${collectionLinksHtml}</nav>
       </footer>
@@ -534,6 +545,304 @@ export function renderPreRenderedFinderHtml(
       <h2 style="font-size:18px;margin:0 0 10px;color:#7CF2C0;">Popular Handmade Recommendations from Perth, WA</h2>
       <ul style="line-height:1.8;padding-left:20px;">${featuredMarkup}</ul>
       <p style="margin-top:20px;"><a href="/" style="color:#7CF2C0;">Browse all ${products.length} handmade sun catchers &amp; dream catchers</a></p>
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
+export function renderPreRenderedVisualizerHtml(
+  templateHtml: string,
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/visualizer`;
+  const title = "Interactive Room Wall Visualizer (32cm–80cm) | Tam's Dream World";
+  const description =
+    'Preview all 48 handmade Perth dream catchers and crystal sun catchers on 4 sunlit Australian room walls or upload your own wall photo at true 32cm–80cm scale.';
+  const webAppSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: "Tam's Dream World Interactive Room Wall Visualizer",
+    url: canonicalUrl,
+    applicationCategory: 'LifestyleApplication',
+    operatingSystem: 'All',
+    description,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'AUD' },
+  };
+  const headTags = `    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <script type="application/ld+json">${serializeJsonLd(webAppSchema)}</script>`;
+
+  const rootHtml = `<main style="max-width:960px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;"><a href="/" style="color:#00D4FF;">Home</a> / <span>Room Wall Visualizer</span></nav>
+      <h1 style="font-size:32px;font-weight:900;margin:0 0 10px;">Room Wall &amp; Window Visualizer</h1>
+      <p style="color:#E9D5FF;line-height:1.6;">${escapeHtml(description)}</p>
+      <p style="margin-top:16px;color:#7CF2C0;">Choose from 4 curated room backdrops (Sunlit Bedroom Window, Linen Bedhead Wall, Pastel Nursery Nook, Earthy Boho Lounge) or upload your own wall photo to preview any of ${products.length} handmade pieces.</p>
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
+export function renderPreRenderedMeaningsHtml(
+  templateHtml: string,
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/meanings`;
+  const title = "Crystal, Colour & Dreamcatcher Symbol Meaning Guide | Tam's Dream World";
+  const description =
+    'Searchable guide to K9 crystal prisms, raw amethyst, rose quartz, agate slices, copper Tree of Life, moons, owls, and dreamcatcher colour meanings with matching Perth handmade pieces.';
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Crystal, Colour & Symbol Meaning Guide',
+    url: canonicalUrl,
+    description,
+  };
+  const headTags = `    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <script type="application/ld+json">${serializeJsonLd(schema)}</script>`;
+
+  const meaningsMarkup = MEANING_ENTRIES.map(
+    (m) =>
+      `<article style="margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.12);">
+        <h2 style="font-size:20px;margin:0 0 6px;">${escapeHtml(m.title)}</h2>
+        <p style="margin:0 0 6px;color:#E9D5FF;">${escapeHtml(m.symbolism)}</p>
+        <p style="margin:0;font-size:13px;color:#7CF2C0;"><strong>Best Placement:</strong> ${escapeHtml(m.bestPlacement)}</p>
+      </article>`,
+  ).join('\n');
+
+  const rootHtml = `<main style="max-width:960px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;"><a href="/" style="color:#00D4FF;">Home</a> / <span>Crystal &amp; Colour Meanings</span></nav>
+      <h1 style="font-size:32px;font-weight:900;margin:0 0 12px;">Crystal, Colour &amp; Symbol Meaning Guide</h1>
+      <p style="color:#E9D5FF;line-height:1.6;margin:0 0 24px;">${escapeHtml(description)} Matching ${products.length} handmade pieces crafted in Perth, WA.</p>
+      ${meaningsMarkup}
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
+export function renderPreRenderedHintHtml(
+  templateHtml: string,
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/hint`;
+  const title = "Drop a Gift Hint & Custom Dream Piece Builder | Tam's Dream World";
+  const description =
+    'Send a shareable gift hint link for any of 48 handmade Perth pieces or configure a custom dream catcher or crystal sun catcher from AU$45.';
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: "Drop a Gift Hint & Custom Dream Piece Builder",
+    url: canonicalUrl,
+    applicationCategory: 'ShoppingApplication',
+    operatingSystem: 'All',
+    description,
+    offers: { '@type': 'Offer', price: '45.00', priceCurrency: 'AUD' },
+  };
+  const headTags = `    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <script type="application/ld+json">${serializeJsonLd(schema)}</script>`;
+
+  const rootHtml = `<main style="max-width:960px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;"><a href="/" style="color:#00D4FF;">Home</a> / <span>Drop a Gift Hint &amp; Custom Builder</span></nav>
+      <h1 style="font-size:32px;font-weight:900;margin:0 0 10px;">Drop a Gift Hint &amp; Custom Dream Piece Configurator</h1>
+      <p style="color:#E9D5FF;line-height:1.6;">${escapeHtml(description)}</p>
+      <p style="margin-top:14px;color:#7CF2C0;">Choose from ${products.length} ready-made pieces to generate a shareable hint link, or mix Frame Shape, Colour Palette, and Crystal Accent starting from AU$45.</p>
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
+export function renderPreRenderedGuidesIndexHtml(
+  templateHtml: string,
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/guides`;
+  const title = "Perth & Australian Home Decor Guides | Tam's Dream World";
+  const description =
+    'Practical Australian styling guides for hanging crystal sun catchers, Perth housewarming gifts under AU$50, nursery wall safety, and dreamcatcher drop sizing.';
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Blog',
+    name: "Tam's Dream World Perth & Decor Guides",
+    url: canonicalUrl,
+    description,
+    blogPost: SEO_GUIDES.map((g) => ({
+      '@type': 'BlogPosting',
+      headline: g.title,
+      url: `${origin}/guides/${g.slug}`,
+      datePublished: g.publishedDate,
+    })),
+  };
+  const headTags = `    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <script type="application/ld+json">${serializeJsonLd(schema)}</script>`;
+
+  const articlesMarkup = SEO_GUIDES.map(
+    (g) =>
+      `<article style="margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.12);">
+        <h2 style="font-size:20px;margin:0 0 6px;"><a href="/guides/${escapeHtml(g.slug)}" style="color:#00D4FF;text-decoration:none;">${escapeHtml(g.title)}</a></h2>
+        <p style="margin:0;color:#E9D5FF;">${escapeHtml(g.heroSummary)}</p>
+      </article>`,
+  ).join('\n');
+
+  const rootHtml = `<main style="max-width:960px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;"><a href="/" style="color:#00D4FF;">Home</a> / <span>Perth &amp; Decor Guides</span></nav>
+      <h1 style="font-size:32px;font-weight:900;margin:0 0 12px;">Perth &amp; Australian Decor Guides</h1>
+      <p style="color:#E9D5FF;line-height:1.6;margin:0 0 24px;">${escapeHtml(description)}</p>
+      ${articlesMarkup}
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
+export function renderPreRenderedGuideArticleHtml(
+  templateHtml: string,
+  guide: SeoGuideArticle,
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/guides/${guide.slug}`;
+  const ogImage = `${origin}/og-image.jpg`;
+
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: guide.title,
+    description: guide.metaDescription,
+    datePublished: guide.publishedDate,
+    dateModified: guide.publishedDate,
+    mainEntityOfPage: canonicalUrl,
+    image: ogImage,
+    author: { '@type': 'Person', name: 'Tamra' },
+    publisher: {
+      '@type': 'Organization',
+      name: "Tam's Dream World",
+      logo: { '@type': 'ImageObject', url: ogImage },
+    },
+  };
+  const faqSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: guide.faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+    })),
+  };
+
+  const headTags = `    <title>${escapeHtml(guide.metaTitle)}</title>
+    <meta name="description" content="${escapeHtml(guide.metaDescription.slice(0, 160))}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="${escapeHtml(guide.metaTitle)}" />
+    <meta property="og:description" content="${escapeHtml(guide.metaDescription)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(ogImage)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(guide.metaTitle)}" />
+    <meta name="twitter:description" content="${escapeHtml(guide.metaDescription)}" />
+    <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
+    <script type="application/ld+json">${serializeJsonLd(articleSchema)}</script>
+    <script type="application/ld+json">${serializeJsonLd(faqSchema)}</script>`;
+
+  const bySlug = new Map(products.map((p) => [p.slug, p]));
+  const featuredLinks = guide.recommendedSlugs
+    .map((slug) => bySlug.get(slug))
+    .filter((p): p is SsrProduct => Boolean(p))
+    .map(
+      (p) =>
+        `<li><a href="/product/${escapeHtml(p.slug)}" style="color:#00D4FF;">${escapeHtml(p.name)} — ${escapeHtml(formatAudDisplay(p.price, settings))} (${escapeHtml(p.size)})</a></li>`,
+    )
+    .join('\n');
+
+  const bodySections = guide.sections
+    .map(
+      (sec) => `<section style="margin-bottom:22px;">
+        <h2 style="font-size:22px;margin:0 0 8px;">${escapeHtml(sec.heading)}</h2>
+        ${sec.paragraphs.map((p) => `<p style="color:#E9D5FF;line-height:1.65;margin:0 0 10px;">${escapeHtml(p)}</p>`).join('\n')}
+        ${sec.bullets ? `<ul style="color:#E9D5FF;line-height:1.65;padding-left:20px;">${sec.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
+      </section>`,
+    )
+    .join('\n');
+
+  const rootHtml = `<main style="max-width:860px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;">
+        <a href="/" style="color:#00D4FF;">Home</a> / <a href="/guides" style="color:#00D4FF;">Guides</a> / <span>${escapeHtml(guide.shortTitle)}</span>
+      </nav>
+      <article>
+        <h1 style="font-size:32px;font-weight:900;margin:0 0 12px;">${escapeHtml(guide.title)}</h1>
+        <p style="color:#7CF2C0;line-height:1.6;margin:0 0 24px;">${escapeHtml(guide.heroSummary)}</p>
+        ${bodySections}
+        ${featuredLinks ? `<section style="margin-top:26px;"><h2>Featured Handmade Pieces</h2><ul style="line-height:1.8;padding-left:20px;">${featuredLinks}</ul></section>` : ''}
+      </article>
     </main>`;
 
   return injectHeadAndRoot(templateHtml, headTags, rootHtml);
@@ -746,10 +1055,20 @@ export function buildSitemapXml(
   const staticUrls: Array<{ loc: string; priority: string; changefreq: string }> = [
     { loc: `${origin}/`, priority: '1.0', changefreq: 'weekly' },
     { loc: `${origin}/finder`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/visualizer`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/meanings`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/hint`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/guides`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${origin}/custom`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${origin}/about`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
   ];
+
+  const guideUrls = SEO_GUIDES.map((g) => ({
+    loc: `${origin}/guides/${g.slug}`,
+    priority: '0.85',
+    changefreq: 'monthly',
+  }));
 
   const collectionUrls = SEO_COLLECTIONS.map((c) => ({
     loc: `${origin}/${c.slug}`,
@@ -764,7 +1083,7 @@ export function buildSitemapXml(
     changefreq: 'weekly',
   }));
 
-  const entries = [...staticUrls, ...collectionUrls, ...productUrls];
+  const entries = [...staticUrls, ...guideUrls, ...collectionUrls, ...productUrls];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries
     .map(
       (entry) =>

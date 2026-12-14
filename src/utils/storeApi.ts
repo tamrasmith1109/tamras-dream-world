@@ -1164,6 +1164,11 @@ export async function trackSiteVisit(page: PageView): Promise<PublicAnalyticsSum
         custom: 'Custom Builder',
         contact: 'Email Tam',
         promo_helper: 'Promo Helper',
+        visualizer: 'Room Wall Visualizer',
+        meanings: 'Crystal & Symbol Meanings',
+        hint: 'Gift Hint & Builder',
+        guides: 'Decor & Gift Guides',
+        guide_article: 'Decor Guide Article',
       };
       a.recentActivity = [
         {

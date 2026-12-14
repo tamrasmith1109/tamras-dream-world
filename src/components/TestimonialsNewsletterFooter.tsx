@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { submitSubscriber } from '../utils/storeApi';
 import { TESTIMONIALS } from '../data/defaults';
+import { SEO_GUIDES } from '../data/guidesData';
 import { SEO_COLLECTIONS } from '../data/seoCollections';
 import { BrandLogo } from './BrandLogo';
 import type {
@@ -28,6 +29,7 @@ interface TestimonialsNewsletterFooterProps {
       category?: ShopCategoryFilter;
       scrollToShop?: boolean;
       collectionSlug?: string;
+      guideSlug?: string;
     },
   ) => void;
   onOpenPolicy: (policy: PolicyModalType) => void;
@@ -398,10 +400,77 @@ export const TestimonialsNewsletterFooter: React.FC<
             </div>
           </div>
 
+          {/* Interactive Tools & Perth Decor Guides */}
+          <nav
+            aria-label="Interactive tools and Perth decor guides"
+            className="mt-10 pt-5 border-t border-white/10 space-y-3"
+          >
+            <div>
+              <p className="text-[11px] font-display font-bold uppercase tracking-[0.18em] text-[#FF6FB5]/90 mb-2">
+                Interactive Tools &amp; Decor Guides
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#E9D5FF]/85">
+                <a
+                  href="/visualizer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('visualizer');
+                  }}
+                  className="hover:text-[#00D4FF] transition-colors font-semibold"
+                >
+                  Room Wall Visualizer
+                </a>
+                <a
+                  href="/meanings"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('meanings');
+                  }}
+                  className="hover:text-[#00D4FF] transition-colors font-semibold"
+                >
+                  Crystal &amp; Colour Meanings
+                </a>
+                <a
+                  href="/hint"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('hint');
+                  }}
+                  className="hover:text-[#00D4FF] transition-colors font-semibold"
+                >
+                  Drop a Gift Hint
+                </a>
+                <a
+                  href="/guides"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('guides');
+                  }}
+                  className="hover:text-[#00D4FF] transition-colors font-semibold"
+                >
+                  All Perth Guides
+                </a>
+                {SEO_GUIDES.map((guide) => (
+                  <a
+                    key={guide.slug}
+                    href={`/guides/${guide.slug}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('guide_article', { guideSlug: guide.slug });
+                    }}
+                    className="hover:text-[#7CF2C0] transition-colors text-[#E9D5FF]/70"
+                  >
+                    {guide.shortTitle}
+                  </a>
+                ))}
+              </div>
+            </div>
+          </nav>
+
           {/* Subtle Crawlable Gift & Decor Collection Links */}
           <nav
             aria-label="Gift and decor collections"
-            className="mt-10 pt-5 border-t border-white/10"
+            className="mt-5 pt-5 border-t border-white/10"
           >
             <p className="text-[11px] font-display font-bold uppercase tracking-[0.18em] text-[#7CF2C0]/80 mb-2.5">
               Popular Perth Gift &amp; Decor Collections

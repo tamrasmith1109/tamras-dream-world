@@ -18,9 +18,15 @@ import {
   renderNoIndexPromoHelperHtml,
   renderPreRenderedCollectionHtml,
   renderPreRenderedFinderHtml,
+  renderPreRenderedGuideArticleHtml,
+  renderPreRenderedGuidesIndexHtml,
+  renderPreRenderedHintHtml,
   renderPreRenderedHomeHtml,
+  renderPreRenderedMeaningsHtml,
   renderPreRenderedProductHtml,
+  renderPreRenderedVisualizerHtml,
 } from './src/utils/ssrHtml.js';
+import {findSeoGuideBySlug, SEO_GUIDES} from './src/data/guidesData.js';
 import {
   getProductsForCollection,
   SEO_COLLECTIONS,
@@ -3336,6 +3342,34 @@ async function createApp() {
       }
     });
 
+    for (const staticHub of ['visualizer', 'meanings', 'hint', 'guides']) {
+      app.get(`/${staticHub}`, async (_req: Request, res: Response) => {
+        try {
+          const html = await fs.readFile(path.join(distDir, `${staticHub}.html`), 'utf8');
+          res.status(200).type('text/html; charset=utf-8').send(html);
+        } catch {
+          res.sendFile(path.join(distDir, 'index.html'));
+        }
+      });
+    }
+
+    app.get('/guides/:slug', async (req: Request, res: Response) => {
+      const matched = findSeoGuideBySlug(req.params.slug || '');
+      if (matched) {
+        try {
+          const html = await fs.readFile(
+            path.join(distDir, 'guides', `${matched.slug}.html`),
+            'utf8',
+          );
+          res.status(200).type('text/html; charset=utf-8').send(html);
+          return;
+        } catch {
+          // Fall through to SPA shell
+        }
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+
     app.get('/promo-helper', async (_req: Request, res: Response) => {
       try {
         const promoFile = path.join(distDir, 'promo-helper.html');
@@ -3486,6 +3520,78 @@ async function createApp() {
         next(err);
       }
     });
+
+    app.get('/visualizer', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(path.resolve(__dirname, 'index.html'), 'utf8');
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const html = await vite.transformIndexHtml(
+          req.originalUrl,
+          renderPreRenderedVisualizerHtml(rawTemplate, ssrProducts, publicSettings),
+        );
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/meanings', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(path.resolve(__dirname, 'index.html'), 'utf8');
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const html = await vite.transformIndexHtml(
+          req.originalUrl,
+          renderPreRenderedMeaningsHtml(rawTemplate, ssrProducts, publicSettings),
+        );
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/hint', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(path.resolve(__dirname, 'index.html'), 'utf8');
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const html = await vite.transformIndexHtml(
+          req.originalUrl,
+          renderPreRenderedHintHtml(rawTemplate, ssrProducts, publicSettings),
+        );
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/guides', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(path.resolve(__dirname, 'index.html'), 'utf8');
+        const {publicSettings} = await getSsrRenderContext();
+        const html = await vite.transformIndexHtml(
+          req.originalUrl,
+          renderPreRenderedGuidesIndexHtml(rawTemplate, publicSettings),
+        );
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    for (const guide of SEO_GUIDES) {
+      app.get(`/guides/${guide.slug}`, async (req: Request, res: Response, next) => {
+        try {
+          const rawTemplate = await fs.readFile(path.resolve(__dirname, 'index.html'), 'utf8');
+          const {ssrProducts, publicSettings} = await getSsrRenderContext();
+          const html = await vite.transformIndexHtml(
+            req.originalUrl,
+            renderPreRenderedGuideArticleHtml(rawTemplate, guide, ssrProducts, publicSettings),
+          );
+          res.status(200).type('text/html; charset=utf-8').send(html);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
 
     app.get('/feed.xml', async (_req: Request, res: Response, next) => {
       try {

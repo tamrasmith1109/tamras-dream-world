@@ -14,7 +14,11 @@ import {
   MessageSquareHeart,
   Sparkles,
   ChevronRight,
+  ChevronDown,
   Gem,
+  Frame,
+  BookOpen,
+  Gift,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { PERTH_TRUST_BANNER } from '../data/defaults';
@@ -55,6 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAdmin,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [exploreOpen, setExploreOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
   useEffect(() => {
@@ -76,8 +81,16 @@ export const Navbar: React.FC<NavbarProps> = ({
     opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => {
     setDrawerOpen(false);
+    setExploreOpen(false);
     onNavigate(page, opts);
   };
+
+  const isExploreActive =
+    activePage === 'visualizer' ||
+    activePage === 'meanings' ||
+    activePage === 'hint' ||
+    activePage === 'guides' ||
+    activePage === 'guide_article';
 
   return (
     <>
@@ -185,6 +198,118 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 About Tamra
               </button>
+
+              {/* Clean Explore Dropdown for Interactive Tools & Guides */}
+              <div
+                className="relative"
+                onMouseLeave={() => setExploreOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setExploreOpen((v) => !v)}
+                  onMouseEnter={() => setExploreOpen(true)}
+                  aria-expanded={exploreOpen}
+                  aria-haspopup="menu"
+                  className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    isExploreActive
+                      ? 'text-[#7CF2C0] border-[#7CF2C0]'
+                      : 'text-[#E9D5FF] border-transparent hover:text-[#7CF2C0]'
+                  }`}
+                >
+                  <span>Explore</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      exploreOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {exploreOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full pt-2 w-64 z-50"
+                  >
+                    <div className="rounded-2xl bg-[#0C0524]/98 backdrop-blur-xl border border-[#00D4FF]/45 shadow-[0_18px_40px_rgba(0,0,0,0.75)] p-2 space-y-1 normal-case tracking-normal">
+                      <a
+                        href="/visualizer"
+                        role="menuitem"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          go('visualizer');
+                        }}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+                      >
+                        <Frame className="w-4 h-4 text-[#00D4FF] shrink-0" />
+                        <div>
+                          <span className="block font-display font-bold text-xs uppercase tracking-wider text-white">
+                            Room Visualizer
+                          </span>
+                          <span className="block text-[11px] text-[#E9D5FF]/70">
+                            Preview pieces on your wall
+                          </span>
+                        </div>
+                      </a>
+                      <a
+                        href="/meanings"
+                        role="menuitem"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          go('meanings');
+                        }}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+                      >
+                        <Gem className="w-4 h-4 text-[#C084FC] shrink-0" />
+                        <div>
+                          <span className="block font-display font-bold text-xs uppercase tracking-wider text-white">
+                            Crystal Meanings
+                          </span>
+                          <span className="block text-[11px] text-[#E9D5FF]/70">
+                            Stones, colours &amp; motifs
+                          </span>
+                        </div>
+                      </a>
+                      <a
+                        href="/hint"
+                        role="menuitem"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          go('hint');
+                        }}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+                      >
+                        <Gift className="w-4 h-4 text-[#FF6FB5] shrink-0" />
+                        <div>
+                          <span className="block font-display font-bold text-xs uppercase tracking-wider text-white">
+                            Gift Hint &amp; Builder
+                          </span>
+                          <span className="block text-[11px] text-[#E9D5FF]/70">
+                            Share a hint or design custom
+                          </span>
+                        </div>
+                      </a>
+                      <a
+                        href="/guides"
+                        role="menuitem"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          go('guides');
+                        }}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+                      >
+                        <BookOpen className="w-4 h-4 text-[#00FF9D] shrink-0" />
+                        <div>
+                          <span className="block font-display font-bold text-xs uppercase tracking-wider text-white">
+                            Decor Guides
+                          </span>
+                          <span className="block text-[11px] text-[#E9D5FF]/70">
+                            Perth sizing, gifting &amp; sun tips
+                          </span>
+                        </div>
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Zone 3: Utility Icons + Live Shopping Cart Badge + Hamburger Drawer */}
@@ -452,6 +577,97 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
                 <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
               </button>
+            </div>
+
+            {/* Interactive Tools & Perth Decor Guides */}
+            <div className="space-y-2">
+              <p className="px-2 text-[11px] font-display font-extrabold uppercase tracking-[0.18em] text-[#7CF2C0]">
+                Interactive Tools &amp; Guides
+              </p>
+
+              <a
+                href="/visualizer"
+                onClick={(e) => {
+                  e.preventDefault();
+                  go('visualizer');
+                }}
+                className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all ${
+                  activePage === 'visualizer'
+                    ? 'bg-[#00D4FF]/20 border-[#00D4FF] text-white'
+                    : 'bg-white/5 border-white/10 text-[#E9D5FF] hover:border-[#00D4FF]/60 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Frame className="w-4 h-4 text-[#00D4FF]" />
+                  <span className="font-display font-bold uppercase text-sm tracking-wide">
+                    Room Visualizer
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-70" />
+              </a>
+
+              <a
+                href="/meanings"
+                onClick={(e) => {
+                  e.preventDefault();
+                  go('meanings');
+                }}
+                className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all ${
+                  activePage === 'meanings'
+                    ? 'bg-[#A855F7]/25 border-[#C084FC] text-white'
+                    : 'bg-white/5 border-white/10 text-[#E9D5FF] hover:border-[#C084FC]/60 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Gem className="w-4 h-4 text-[#C084FC]" />
+                  <span className="font-display font-bold uppercase text-sm tracking-wide">
+                    Crystal &amp; Colour Meanings
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-70" />
+              </a>
+
+              <a
+                href="/hint"
+                onClick={(e) => {
+                  e.preventDefault();
+                  go('hint');
+                }}
+                className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all ${
+                  activePage === 'hint'
+                    ? 'bg-[#FF2E9A]/20 border-[#FF2E9A] text-white'
+                    : 'bg-white/5 border-white/10 text-[#E9D5FF] hover:border-[#FF6FB5]/60 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Gift className="w-4 h-4 text-[#FF6FB5]" />
+                  <span className="font-display font-bold uppercase text-sm tracking-wide">
+                    Drop a Gift Hint
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-70" />
+              </a>
+
+              <a
+                href="/guides"
+                onClick={(e) => {
+                  e.preventDefault();
+                  go('guides');
+                }}
+                className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all ${
+                  activePage === 'guides' || activePage === 'guide_article'
+                    ? 'bg-[#00FF9D]/20 border-[#00FF9D] text-white'
+                    : 'bg-white/5 border-white/10 text-[#E9D5FF] hover:border-[#00FF9D]/60 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <BookOpen className="w-4 h-4 text-[#00FF9D]" />
+                  <span className="font-display font-bold uppercase text-sm tracking-wide">
+                    Perth Decor Guides
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-70" />
+              </a>
             </div>
 
             {/* Quick Shopping Actions */}

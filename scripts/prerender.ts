@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SEO_GUIDES } from '../src/data/guidesData';
 import {
   getProductsForCollection,
   SEO_COLLECTIONS,
@@ -14,8 +15,13 @@ import {
   renderNoIndexPromoHelperHtml,
   renderPreRenderedCollectionHtml,
   renderPreRenderedFinderHtml,
+  renderPreRenderedGuideArticleHtml,
+  renderPreRenderedGuidesIndexHtml,
+  renderPreRenderedHintHtml,
   renderPreRenderedHomeHtml,
+  renderPreRenderedMeaningsHtml,
   renderPreRenderedProductHtml,
+  renderPreRenderedVisualizerHtml,
 } from '../src/utils/ssrHtml';
 import type { Product, StoreSettings } from '../src/types';
 
@@ -150,9 +156,47 @@ async function main() {
     await fs.writeFile(outPath, collectionHtml, 'utf8');
   }
 
-  // 4. Pre-render /finder and unlisted /promo-helper (explicit noindex, nofollow)
-  const finderHtml = renderPreRenderedFinderHtml(templateHtml, ssrProducts, settings);
-  await fs.writeFile(path.join(DIST_DIR, 'finder.html'), finderHtml, 'utf8');
+  // 4. Pre-render /finder, interactive tools (/visualizer, /meanings, /hint), /guides hub + 4 articles, and unlisted /promo-helper
+  await fs.writeFile(
+    path.join(DIST_DIR, 'finder.html'),
+    renderPreRenderedFinderHtml(templateHtml, ssrProducts, settings),
+    'utf8',
+  );
+  await fs.writeFile(
+    path.join(DIST_DIR, 'visualizer.html'),
+    renderPreRenderedVisualizerHtml(templateHtml, ssrProducts, settings),
+    'utf8',
+  );
+  await fs.writeFile(
+    path.join(DIST_DIR, 'meanings.html'),
+    renderPreRenderedMeaningsHtml(templateHtml, ssrProducts, settings),
+    'utf8',
+  );
+  await fs.writeFile(
+    path.join(DIST_DIR, 'hint.html'),
+    renderPreRenderedHintHtml(templateHtml, ssrProducts, settings),
+    'utf8',
+  );
+  await fs.writeFile(
+    path.join(DIST_DIR, 'guides.html'),
+    renderPreRenderedGuidesIndexHtml(templateHtml, settings),
+    'utf8',
+  );
+
+  const guidesOutBase = path.resolve(DIST_DIR, 'guides');
+  await fs.rm(guidesOutBase, { recursive: true, force: true });
+  await fs.mkdir(guidesOutBase, { recursive: true });
+  for (const guide of SEO_GUIDES) {
+    const guideFile = path.resolve(guidesOutBase, `${guide.slug}.html`);
+    if (!guideFile.startsWith(`${guidesOutBase}${path.sep}`)) {
+      throw new Error(`Refusing unsafe guide slug path: ${guide.slug}`);
+    }
+    await fs.writeFile(
+      guideFile,
+      renderPreRenderedGuideArticleHtml(templateHtml, guide, ssrProducts, settings),
+      'utf8',
+    );
+  }
 
   const promoHelperHtml = renderNoIndexPromoHelperHtml(templateHtml);
   await fs.writeFile(
@@ -220,7 +264,7 @@ async function main() {
   }
 
   console.log(
-    `Pre-rendered dist/index.html + /finder + ${writtenSlugs.size} product pages + ${SEO_COLLECTIONS.length} SEO collections + products.json + feed.xml + sitemap.xml + robots.txt`,
+    `Pre-rendered dist/index.html + /finder + /visualizer + /meanings + /hint + /guides (+${SEO_GUIDES.length} articles) + ${writtenSlugs.size} product pages + ${SEO_COLLECTIONS.length} SEO collections + products.json + feed.xml + sitemap.xml + robots.txt`,
   );
 }
 
