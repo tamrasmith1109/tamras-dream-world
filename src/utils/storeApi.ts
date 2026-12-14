@@ -1147,6 +1147,7 @@ export async function trackSiteVisit(page: PageView): Promise<PublicAnalyticsSum
         about: 'About Tamra',
         custom: 'Custom Builder',
         contact: 'Email Tam',
+        promo_helper: 'Promo Helper',
       };
       a.recentActivity = [
         {

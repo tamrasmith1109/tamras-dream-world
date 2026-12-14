@@ -4,6 +4,7 @@ import {
   getProductSlug,
   sanitizeMediaUrl,
 } from './productSlug';
+import { PERTH_FAQ_ITEMS } from './seoMeta';
 import type { Product, ProductCategory, StoreSettings } from '../types';
 
 export interface SsrProduct {
@@ -162,6 +163,7 @@ function stripDefaultSeoHead(html: string): string {
   return html
     .replace(/<title>[\s\S]*?<\/title>/i, '')
     .replace(/<meta\s+name="description"[^>]*>/gi, '')
+    .replace(/<meta\s+name="robots"[^>]*>/gi, '')
     .replace(/<link\s+rel="canonical"[^>]*>/gi, '')
     .replace(/<meta\s+property="og:[^"]*"[^>]*>/gi, '')
     .replace(/<meta\s+property="product:[^"]*"[^>]*>/gi, '')
@@ -204,19 +206,37 @@ export function renderPreRenderedHomeHtml(
 
   const storeSchema = {
     '@context': 'https://schema.org',
-    '@type': 'Store',
+    '@type': ['Store', 'LocalBusiness'],
     name: "Tam's Dream World",
     alternateName: ['tamsdreamworld', domain, "Tamra's Dream World"],
     url: `${origin}/`,
     logo: `${origin}/og-image.jpg`,
     image: `${origin}/og-image.jpg`,
     description,
+    priceRange: 'AU$35 - AU$65',
     address: {
       '@type': 'PostalAddress',
       addressLocality: 'Perth',
       addressRegion: 'WA',
       addressCountry: 'AU',
     },
+    areaServed: [
+      { '@type': 'City', name: 'Perth' },
+      { '@type': 'Country', name: 'Australia' },
+    ],
+  };
+
+  const faqSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: PERTH_FAQ_ITEMS.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.answer,
+      },
+    })),
   };
 
   const itemListSchema = {
@@ -246,6 +266,7 @@ export function renderPreRenderedHomeHtml(
     <meta name="twitter:description" content="${escapeHtml(description)}" />
     <meta name="twitter:image" content="${origin}/og-image.jpg" />
     <script type="application/ld+json">${serializeJsonLd(storeSchema)}</script>
+    <script type="application/ld+json">${serializeJsonLd(faqSchema)}</script>
     <script type="application/ld+json">${serializeJsonLd(itemListSchema)}</script>`;
 
   const cardsHtml = products
@@ -407,3 +428,17 @@ export function renderPreRenderedProductHtml(
 
   return injectHeadAndRoot(templateHtml, headTags, rootHtml);
 }
+
+export function renderNoIndexPromoHelperHtml(templateHtml: string): string {
+  const headTags = `    <title>Social Caption Helper | Tam's Dream World</title>
+    <meta name="description" content="Internal social caption generator for Tam's Dream World." />
+    <meta name="robots" content="noindex, nofollow" />`;
+
+  const rootHtml = `<main style="max-width:720px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <h1 style="font-size:24px;font-weight:800;margin:0 0 8px;">Social Caption Helper</h1>
+      <p style="color:#E9D5FF;">Loading product catalog tools...</p>
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+

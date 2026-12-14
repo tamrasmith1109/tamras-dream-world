@@ -26,9 +26,9 @@ import { ShopSection } from './components/ShopSection';
 import { TestimonialsNewsletterFooter } from './components/TestimonialsNewsletterFooter';
 import {
   findProductBySlug,
-  getProductSlug,
   slugifyText,
 } from './utils/productSlug';
+import { applyDynamicSeoMeta } from './utils/seoMeta';
 import type {
   ActiveModal,
   AnalyticsProductAction,
@@ -87,6 +87,21 @@ const ContactCustomModal = lazy(() =>
     default: m.ContactCustomModal,
   })),
 );
+const DreamQuizModal = lazy(() =>
+  import('./components/DreamQuizModal').then((m) => ({
+    default: m.DreamQuizModal,
+  })),
+);
+const PerthSeoFaqSection = lazy(() =>
+  import('./components/PerthSeoFaqSection').then((m) => ({
+    default: m.PerthSeoFaqSection,
+  })),
+);
+const PromoHelperPage = lazy(() =>
+  import('./components/PromoHelperPage').then((m) => ({
+    default: m.PromoHelperPage,
+  })),
+);
 
 const CART_STORAGE_KEY = 'tdw_cart_v1';
 const WISHLIST_STORAGE_KEY = 'tdw_wishlist_v1';
@@ -96,20 +111,7 @@ const PAGE_PATHS: Record<Exclude<PageView, 'product'>, string> = {
   about: '/about',
   custom: '/custom',
   contact: '/contact',
-};
-
-const PAGE_TITLES: Record<Exclude<PageView, 'product'>, string> = {
-  home: "Tam's Dream World — Handmade Sun Catchers & Dream Catchers",
-  about: "About Tamra — Handmade in Perth, WA | Tam's Dream World",
-  custom: "Custom Sun Catchers & Dream Catchers — Tam's Dream World",
-  contact: "Message Tamra — Perth Studio | Tam's Dream World",
-};
-
-const PAGE_DESCRIPTIONS: Record<Exclude<PageView, 'product'>, string> = {
-  home: "Handmade crystal sun catchers, dream catchers, and macrame wall hangings by Tamra in Perth, WA. Ready-made pieces dispatch in 1–3 business days.",
-  about: "Meet Tamra, maker behind Tam's Dream World in Perth, Western Australia. Every crystal sun catcher and woven dream catcher is knotted and finished by hand.",
-  custom: "Order a custom sun catcher, dream catcher, or macrame wall hanging from Perth, WA. From AU$45.00 with a 5–10 business day handmade turnaround.",
-  contact: "Email Tamra in Perth, Western Australia about crystal sun catchers, dream catchers, macrame wall hangings, or custom colour requests.",
+  promo_helper: '/promo-helper',
 };
 
 function getRouteFromPathname(pathname: string): {
@@ -131,6 +133,9 @@ function getRouteFromPathname(pathname: string): {
       productSlug: slugifyText(decoded) || 'handmade-piece',
     };
   }
+  if (lower === '/promo-helper') {
+    return { page: 'promo_helper', productSlug: null };
+  }
   if (lower === '/about' || lower === '/about-tam' || lower === '/about-tamra') {
     return { page: 'about', productSlug: null };
   }
@@ -141,6 +146,33 @@ function getRouteFromPathname(pathname: string): {
     return { page: 'contact', productSlug: null };
   }
   return { page: 'home', productSlug: null };
+}
+
+function getInitialQueryState(): {
+  category: ShopCategoryFilter;
+  quizCode: string | null;
+} {
+  if (typeof window === 'undefined') {
+    return { category: 'all', quizCode: null };
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawCat = (params.get('category') || '').toLowerCase();
+    const validCats: ShopCategoryFilter[] = [
+      'all',
+      'dream_catcher',
+      'sun_catcher',
+      'crystal_gem',
+      'custom',
+    ];
+    const category = validCats.includes(rawCat as ShopCategoryFilter)
+      ? (rawCat as ShopCategoryFilter)
+      : 'all';
+    const quizCode = params.get('quiz');
+    return { category, quizCode: quizCode ? quizCode.trim() : null };
+  } catch {
+    return { category: 'all', quizCode: null };
+  }
 }
 
 function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): CartItem[] {
@@ -206,9 +238,16 @@ function StorefrontApp() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
 
-  const [selectedCategory, setSelectedCategory] =
-    useState<ShopCategoryFilter>('all');
-  const [activeModal, setActiveModal] = useState<ActiveModal>('none');
+  const initialQuery = getInitialQueryState();
+  const [selectedCategory, setSelectedCategory] = useState<ShopCategoryFilter>(
+    initialQuery.category,
+  );
+  const [initialQuizCode, setInitialQuizCode] = useState<string | null>(
+    initialQuery.quizCode,
+  );
+  const [activeModal, setActiveModal] = useState<ActiveModal>(
+    initialQuery.quizCode ? 'quiz' : 'none',
+  );
   const [activePolicy, setActivePolicy] = useState<PolicyModalType | null>(null);
   const [contactModalTab, setContactModalTab] = useState<'contact' | 'custom'>(
     'contact',
@@ -272,46 +311,16 @@ function StorefrontApp() {
     });
   }, []);
 
-  // Sync browser tab title, meta description & canonical URL across pages and products
+  // Sync dynamic SEO title, meta description, Open Graph, Twitter cards & JSON-LD schemas
   useEffect(() => {
-    const baseDomain = (settings.domain || 'tamsdreamworld.com')
-      .replace(/^https?:\/\//i, '')
-      .replace(/\/+$/, '');
-    let nextTitle: string;
-    let nextDesc: string;
-    let nextCanonicalPath = '/';
-
-    if (activePage === 'product') {
-      if (activeProduct) {
-        const cleanPrice = activeProduct.price.trim();
-        const priceLabel =
-          settings.enableRealPrices && cleanPrice
-            ? ` — ${settings.currencySymbol || 'AU$'}${cleanPrice}`
-            : '';
-        nextTitle = `${activeProduct.name}${priceLabel} | Tam's Dream World`;
-        nextDesc = `${activeProduct.name} handmade by Tamra in Perth, WA. ${activeProduct.size}. ${activeProduct.materials}.`;
-        nextCanonicalPath = `/product/${getProductSlug(activeProduct)}`;
-      } else {
-        nextTitle = "Handmade Piece — Tam's Dream World";
-        nextDesc = PAGE_DESCRIPTIONS.home;
-        nextCanonicalPath = activeProductSlug
-          ? `/product/${activeProductSlug}`
-          : '/';
-      }
-    } else {
-      nextTitle = PAGE_TITLES[activePage];
-      nextDesc = PAGE_DESCRIPTIONS[activePage];
-      nextCanonicalPath = PAGE_PATHS[activePage];
-    }
-
-    document.title = nextTitle;
-    const descEl = document.querySelector('meta[name="description"]');
-    if (descEl) descEl.setAttribute('content', nextDesc.slice(0, 160));
-    const canonicalEl = document.querySelector('link[rel="canonical"]');
-    if (canonicalEl) {
-      canonicalEl.setAttribute('href', `https://${baseDomain}${nextCanonicalPath}`);
-    }
-  }, [activePage, activeProduct, activeProductSlug, settings.domain, settings.enableRealPrices, settings.currencySymbol]);
+    applyDynamicSeoMeta({
+      page: activePage,
+      product: activeProduct,
+      productSlug: activeProductSlug,
+      settings,
+      productsCount: products.length,
+    });
+  }, [activePage, activeProduct, activeProductSlug, settings, products.length]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -417,9 +426,11 @@ function StorefrontApp() {
     if (!initialVisitTrackedRef.current) {
       initialVisitTrackedRef.current = true;
       lastTrackedRouteRef.current = `${activePage}:${activeProductSlug || ''}`;
-      trackSiteVisit(activePage).then((summary) => {
-        if (active) setAnalyticsSummary(summary);
-      });
+      if (activePage !== 'promo_helper') {
+        trackSiteVisit(activePage).then((summary) => {
+          if (active) setAnalyticsSummary(summary);
+        });
+      }
     } else {
       loadPublicAnalytics().then((summary) => {
         if (active) setAnalyticsSummary(summary);
@@ -431,12 +442,13 @@ function StorefrontApp() {
     };
   }, [handleProductsChange]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Track clean page navigations (Home, Product, About, Custom, Contact)
+  // Track clean page navigations (skip unlisted /promo-helper tool)
   useEffect(() => {
     if (!initialVisitTrackedRef.current) return;
     const routeKey = `${activePage}:${activeProductSlug || ''}`;
     if (lastTrackedRouteRef.current === routeKey) return;
     lastTrackedRouteRef.current = routeKey;
+    if (activePage === 'promo_helper') return;
     let active = true;
     trackPageView(activePage).then((summary) => {
       if (active) setAnalyticsSummary(summary);
@@ -699,6 +711,10 @@ function StorefrontApp() {
             <HeroSection
               logoUrl={settings.logoUrl}
               onNavigate={handleNavigate}
+              onOpenQuiz={() => {
+                setInitialQuizCode(null);
+                setActiveModal('quiz');
+              }}
             />
             <ShopSection
               products={products}
@@ -716,6 +732,9 @@ function StorefrontApp() {
               focusedProductId={focusedProductId}
               onClearFocusedProduct={() => setFocusedProductId(null)}
             />
+            <Suspense fallback={null}>
+              <PerthSeoFaqSection onNavigate={handleNavigate} />
+            </Suspense>
           </>
         )}
 
@@ -789,6 +808,16 @@ function StorefrontApp() {
           </Suspense>
         )}
 
+        {activePage === 'promo_helper' && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <PromoHelperPage
+              products={products}
+              settings={settings}
+              onNavigate={handleNavigate}
+            />
+          </Suspense>
+        )}
+
         {/* Testimonials & Newsletter on Home + Full Navigation Footer on Every Page */}
         <TestimonialsNewsletterFooter
           settings={settings}
@@ -803,7 +832,8 @@ function StorefrontApp() {
       {/* Lazy-Loaded Search, Wishlist, Cart, Checkout & Thank You Overlays */}
       {activeModal !== 'none' &&
         activeModal !== 'admin' &&
-        activeModal !== 'contact_custom' && (
+        activeModal !== 'contact_custom' &&
+        activeModal !== 'quiz' && (
           <Suspense fallback={null}>
             <CartAndOverlays
               activeModal={activeModal}
@@ -833,6 +863,25 @@ function StorefrontApp() {
             settings={settings}
             onClose={() => setActiveModal('none')}
             onAddCustomToCart={handleAddCustomToCart}
+          />
+        </Suspense>
+      )}
+
+      {/* Interactive "Find Your Dream Piece" 3-Question Gift & Room Quiz */}
+      {activeModal === 'quiz' && (
+        <Suspense fallback={null}>
+          <DreamQuizModal
+            isOpen={activeModal === 'quiz'}
+            initialQuizCode={initialQuizCode}
+            products={products}
+            settings={settings}
+            onClose={() => {
+              setActiveModal('none');
+              setInitialQuizCode(null);
+            }}
+            onNavigate={handleNavigate}
+            onAddToCart={handleAddToCart}
+            onTrackProductClick={handleTrackProductClick}
           />
         </Suspense>
       )}

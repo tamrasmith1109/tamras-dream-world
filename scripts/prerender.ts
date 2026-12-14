@@ -5,6 +5,7 @@ import {
   buildSsrProducts,
   DEFAULT_SSR_SETTINGS,
   escapeHtml,
+  renderNoIndexPromoHelperHtml,
   renderPreRenderedHomeHtml,
   renderPreRenderedProductHtml,
 } from '../src/utils/ssrHtml';
@@ -102,7 +103,15 @@ async function main() {
     await fs.writeFile(productFile, productHtml, 'utf8');
   }
 
-  // 3. Generate sitemap.xml and robots.txt for all pre-rendered pages
+  // 3. Pre-render unlisted /promo-helper with explicit noindex, nofollow
+  const promoHelperHtml = renderNoIndexPromoHelperHtml(templateHtml);
+  await fs.writeFile(
+    path.join(DIST_DIR, 'promo-helper.html'),
+    promoHelperHtml,
+    'utf8',
+  );
+
+  // 4. Generate sitemap.xml (excluding /promo-helper) and robots.txt
   const domain = (settings.domain || 'tamsdreamworld.com')
     .replace(/^https?:\/\//i, '')
     .replace(/\/+$/, '');
@@ -111,6 +120,9 @@ async function main() {
 
   const staticUrls = [
     { loc: `${origin}/`, priority: '1.0', changefreq: 'weekly' },
+    { loc: `${origin}/?category=dream_catcher`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/?category=sun_catcher`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/?category=crystal_gem`, priority: '0.85', changefreq: 'weekly' },
     { loc: `${origin}/custom`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${origin}/about`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
@@ -136,15 +148,14 @@ ${[...staticUrls, ...productUrls]
   .join('\n')}
 </urlset>
 `;
+  const robotsTxt = `User-agent: *\nAllow: /\nDisallow: /promo-helper\n\nSitemap: ${origin}/sitemap.xml\n`;
+
   await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
-  await fs.writeFile(
-    path.join(DIST_DIR, 'robots.txt'),
-    `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
-    'utf8',
-  );
+  await fs.writeFile(path.join(DIST_DIR, 'robots.txt'), robotsTxt, 'utf8');
+  await fs.writeFile(path.join(ROOT_DIR, 'public', 'sitemap.xml'), sitemapXml, 'utf8');
 
   console.log(
-    `Pre-rendered dist/index.html + ${writtenSlugs.size} product pages (/product/<slug>) + sitemap.xml`,
+    `Pre-rendered dist/index.html + ${writtenSlugs.size} product pages (/product/<slug>) + promo-helper (noindex) + sitemap.xml`,
   );
 }
 

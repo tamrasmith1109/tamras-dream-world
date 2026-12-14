@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   Clock,
   Film,
   Gift,
@@ -10,6 +11,7 @@ import {
   Palette,
   Play,
   Ruler,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
@@ -28,6 +30,10 @@ import {
   getProductSlug,
   sanitizeMediaUrl,
 } from '../utils/productSlug';
+import {
+  buildPinterestPinUrl,
+  shareOrCopyProductLink,
+} from '../utils/shareLinks';
 import type {
   AnalyticsProductAction,
   CartItem,
@@ -81,6 +87,15 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
 }) => {
   const [selectedMediaId, setSelectedMediaId] = useState<string>('photo-0');
   const [imgBroken, setImgBroken] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleShareProduct = async () => {
+    const result = await shareOrCopyProductLink(product, settings);
+    if (result !== 'failed') {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2400);
+    }
+  };
 
   const mediaSlots = useMemo<MediaSlot[]>(() => {
     const slots: MediaSlot[] = [];
@@ -451,6 +466,43 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                         className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`}
                       />
                       {isSaved ? 'Saved' : 'Save'}
+                    </button>
+                  </div>
+
+                  {/* Subtle Pinterest Pin & Copy/Share Row */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href={buildPinterestPinUrl(product, settings)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-[#FF2E9A]/15 border border-white/15 hover:border-[#FF6FB5]/70 text-[11px] font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 text-[#FF6FB5] shrink-0"
+                      >
+                        <path d="M12.017 2C6.486 2 2 6.486 2 12.017c0 4.242 2.636 7.868 6.356 9.318-.088-.792-.167-2.008.035-2.872.182-.781 1.175-4.978 1.175-4.978s-.3-.6-.3-1.487c0-1.393.808-2.433 1.814-2.433.855 0 1.268.642 1.268 1.412 0 .86-.548 2.146-.831 3.338-.236.999.501 1.813 1.486 1.813 1.784 0 3.155-1.881 3.155-4.596 0-2.403-1.727-4.083-4.192-4.083-2.856 0-4.532 2.142-4.532 4.356 0 .863.332 1.788.747 2.291.082.1.094.187.07.289-.076.316-.246.999-.28 1.138-.044.184-.146.223-.337.134-1.258-.586-2.044-2.426-2.044-3.904 0-3.178 2.309-6.096 6.658-6.096 3.495 0 6.212 2.491 6.212 5.82 0 3.473-2.189 6.268-5.229 6.268-1.021 0-1.981-.531-2.309-1.158l-.628 2.395c-.228.875-.843 1.972-1.254 2.641.945.292 1.946.45 2.987.45 5.531 0 10.017-4.486 10.017-10.017C22.034 6.486 17.548 2 12.017 2z" />
+                      </svg>
+                      Save to Pinterest
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleShareProduct()}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-full border text-[11px] font-display font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        copiedLink
+                          ? 'bg-[#00FF9D]/15 border-[#00FF9D] text-[#00FF9D]'
+                          : 'bg-white/5 hover:bg-[#00D4FF]/15 border-white/15 hover:border-[#00D4FF]/70 text-[#E9D5FF] hover:text-white'
+                      }`}
+                    >
+                      {copiedLink ? (
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5 text-[#00D4FF] shrink-0" />
+                      )}
+                      {copiedLink ? 'Link Copied!' : 'Copy Link / Share'}
                     </button>
                   </div>
                 </div>

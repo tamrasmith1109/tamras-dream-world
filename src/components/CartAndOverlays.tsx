@@ -184,7 +184,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     if (
       activeModal === 'none' ||
       activeModal === 'admin' ||
-      activeModal === 'contact_custom'
+      activeModal === 'contact_custom' ||
+      activeModal === 'quiz'
     ) {
       return;
     }
@@ -203,7 +204,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   if (
     activeModal === 'none' ||
     activeModal === 'admin' ||
-    activeModal === 'contact_custom'
+    activeModal === 'contact_custom' ||
+    activeModal === 'quiz'
   ) {
     return null;
   }

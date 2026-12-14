@@ -18,11 +18,13 @@ interface HeroSectionProps {
     page: PageView,
     opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => void;
+  onOpenQuiz?: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   logoUrl,
   onNavigate,
+  onOpenQuiz,
 }) => {
 
   return (
@@ -118,6 +120,17 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   <Heart className="w-4 h-4 shrink-0" />
                   About Tamra
                 </button>
+
+                {onOpenQuiz && (
+                  <button
+                    type="button"
+                    onClick={onOpenQuiz}
+                    className="min-h-[42px] px-4 py-2 rounded-full bg-[#7B2FFF]/20 hover:bg-[#FF2E9A]/20 border border-[#00FF9D]/55 hover:border-[#FF6FB5] text-xs sm:text-sm font-display font-bold uppercase tracking-wider text-[#7CF2C0] hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#00FF9D] shrink-0" />
+                    Find Your Dream Piece
+                  </button>
+                )}
               </div>
             </div>
           </div>

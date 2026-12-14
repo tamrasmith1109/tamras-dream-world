@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /promo-helper
 
 Sitemap: https://tamsdreamworld.com/sitemap.xml

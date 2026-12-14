@@ -13,6 +13,7 @@ import {
   ArrowUpDown,
   Check,
   Gem,
+  Share2,
 } from 'lucide-react';
 import type {
   AnalyticsProductAction,
@@ -25,6 +26,10 @@ import type {
 } from '../types';
 import { categoryLabel, formatProductPrice } from '../data/defaults';
 import { getProductSlug } from '../utils/productSlug';
+import {
+  buildPinterestPinUrl,
+  shareOrCopyProductLink,
+} from '../utils/shareLinks';
 
 interface ShopSectionProps {
   products: Product[];
@@ -159,6 +164,17 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_PAGE_SIZE);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
+
+  const handleShareCard = async (product: Product) => {
+    const result = await shareOrCopyProductLink(product, settings);
+    if (result !== 'failed') {
+      setCopiedProductId(product.id);
+      window.setTimeout(() => {
+        setCopiedProductId((curr) => (curr === product.id ? null : curr));
+      }, 2200);
+    }
+  };
 
   const categoryCounts = useMemo(() => {
     let sun = 0;
@@ -578,22 +594,62 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
 
                       {/* Price Baseline + Touch-Friendly CTA */}
                       <div className="pt-2.5 border-t border-white/10 space-y-2">
-                        <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center justify-between gap-1">
                           <span className="font-display font-black text-sm sm:text-base text-[#FFD166] tabular-nums">
                             {priceInfo.label}
                           </span>
-                          <a
-                            href={productHref}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              openDetail(product);
-                            }}
-                            aria-label={`View full details for ${product.name}`}
-                            className="inline-flex items-center gap-1 py-1 px-1.5 text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            Details
-                          </a>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <a
+                              href={buildPinterestPinUrl(product, settings)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Save ${product.name} to Pinterest`}
+                              aria-label={`Save ${product.name} to Pinterest`}
+                              className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[#E9D5FF]/75 hover:text-[#FF6FB5] hover:bg-white/10 transition-colors"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                aria-hidden="true"
+                                className="w-3.5 h-3.5"
+                              >
+                                <path d="M12.017 2C6.486 2 2 6.486 2 12.017c0 4.242 2.636 7.868 6.356 9.318-.088-.792-.167-2.008.035-2.872.182-.781 1.175-4.978 1.175-4.978s-.3-.6-.3-1.487c0-1.393.808-2.433 1.814-2.433.855 0 1.268.642 1.268 1.412 0 .86-.548 2.146-.831 3.338-.236.999.501 1.813 1.486 1.813 1.784 0 3.155-1.881 3.155-4.596 0-2.403-1.727-4.083-4.192-4.083-2.856 0-4.532 2.142-4.532 4.356 0 .863.332 1.788.747 2.291.082.1.094.187.07.289-.076.316-.246.999-.28 1.138-.044.184-.146.223-.337.134-1.258-.586-2.044-2.426-2.044-3.904 0-3.178 2.309-6.096 6.658-6.096 3.495 0 6.212 2.491 6.212 5.82 0 3.473-2.189 6.268-5.229 6.268-1.021 0-1.981-.531-2.309-1.158l-.628 2.395c-.228.875-.843 1.972-1.254 2.641.945.292 1.946.45 2.987.45 5.531 0 10.017-4.486 10.017-10.017C22.034 6.486 17.548 2 12.017 2z" />
+                              </svg>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void handleShareCard(product)}
+                              title={
+                                copiedProductId === product.id
+                                  ? 'Link copied!'
+                                  : `Copy link or share ${product.name}`
+                              }
+                              aria-label={`Copy link or share ${product.name}`}
+                              className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer ${
+                                copiedProductId === product.id
+                                  ? 'text-[#00FF9D] bg-[#00FF9D]/15'
+                                  : 'text-[#E9D5FF]/75 hover:text-[#00D4FF] hover:bg-white/10'
+                              }`}
+                            >
+                              {copiedProductId === product.id ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Share2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <a
+                              href={productHref}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                openDetail(product);
+                              }}
+                              aria-label={`View full details for ${product.name}`}
+                              className="inline-flex items-center gap-1 py-1 px-1 text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-[#FF6FB5] transition-colors cursor-pointer shrink-0"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Details</span>
+                            </a>
+                          </div>
                         </div>
 
                         <div className="space-y-1.5">

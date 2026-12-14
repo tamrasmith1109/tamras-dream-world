@@ -12,6 +12,7 @@ import nodemailer from 'nodemailer';
 import {
   buildSsrProducts,
   DEFAULT_SSR_SETTINGS,
+  renderNoIndexPromoHelperHtml,
   renderPreRenderedHomeHtml,
   renderPreRenderedProductHtml,
 } from './src/utils/ssrHtml.js';
@@ -3246,6 +3247,27 @@ async function createApp() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
 
+    app.get('/promo-helper', async (_req: Request, res: Response) => {
+      try {
+        const promoFile = path.join(distDir, 'promo-helper.html');
+        const html = await fs.readFile(promoFile, 'utf8');
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch {
+        try {
+          const templateHtml = await fs.readFile(
+            path.join(distDir, 'index.html'),
+            'utf8',
+          );
+          res
+            .status(200)
+            .type('text/html; charset=utf-8')
+            .send(renderNoIndexPromoHelperHtml(templateHtml));
+        } catch {
+          res.sendFile(path.join(distDir, 'index.html'));
+        }
+      }
+    });
+
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
@@ -3293,6 +3315,20 @@ async function createApp() {
               publicSettings,
             )
           : rawTemplate;
+        const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/promo-helper', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(
+          path.resolve(__dirname, 'index.html'),
+          'utf8',
+        );
+        const ssrHtml = renderNoIndexPromoHelperHtml(rawTemplate);
         const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
         res.status(200).type('text/html; charset=utf-8').send(html);
       } catch (err) {

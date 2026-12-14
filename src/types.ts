@@ -159,7 +159,13 @@ export interface SubscriberRecord {
   createdAt?: { seconds: number; nanoseconds: number } | string;
 }
 
-export type PageView = 'home' | 'product' | 'about' | 'custom' | 'contact';
+export type PageView =
+  | 'home'
+  | 'product'
+  | 'about'
+  | 'custom'
+  | 'contact'
+  | 'promo_helper';
 
 export type ActiveModal =
   | 'none'
@@ -169,6 +175,7 @@ export type ActiveModal =
   | 'checkout'
   | 'thank_you'
   | 'contact_custom'
+  | 'quiz'
   | 'admin';
 
 export interface DnsLookupResult {
@@ -229,7 +236,7 @@ export interface StoreAnalytics {
   totalSessions: number;
   totalPageViews: number;
   totalProductClicks: number;
-  pageViews: Record<PageView, number>;
+  pageViews: Partial<Record<PageView, number>>;
   products: Record<string, ProductClickStats>;
   daily: DailyTrafficPoint[];
   recentActivity: AnalyticsActivityItem[];
