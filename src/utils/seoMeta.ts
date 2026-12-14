@@ -1,4 +1,5 @@
 import { getProductSlug, sanitizeMediaUrl } from './productSlug';
+import type { SeoCollectionConfig } from '../data/seoCollections';
 import type { PageView, Product, StoreSettings } from '../types';
 
 const DYNAMIC_JSONLD_ID = 'tdw-dynamic-jsonld';
@@ -90,13 +91,15 @@ export function applyDynamicSeoMeta(params: {
   page: PageView;
   product?: Product;
   productSlug?: string | null;
+  collection?: SeoCollectionConfig;
+  collectionProducts?: Product[];
   settings: StoreSettings;
   productsCount?: number;
 }): void {
   if (typeof document === 'undefined') return;
 
   try {
-    const { page, product, productSlug, settings } = params;
+    const { page, product, productSlug, collection, collectionProducts, settings } = params;
     const origin = resolveOrigin(settings);
     const currencySym = settings.currencySymbol || 'AU$';
 
@@ -175,6 +178,8 @@ export function applyDynamicSeoMeta(params: {
         product.inStock !== false &&
         (typeof product.stockCount !== 'number' || product.stockCount > 0);
 
+      upsertMeta('property', 'og:availability', inStock ? 'instock' : 'out of stock');
+
       const productSchema: Record<string, unknown> = {
         '@type': 'Product',
         name: product.name,
@@ -197,9 +202,16 @@ export function applyDynamicSeoMeta(params: {
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
+          areaServed: { '@type': 'Country', name: 'Australia' },
           seller: {
-            '@type': 'Organization',
+            '@type': 'LocalBusiness',
             name: "Tam's Dream World",
+            address: {
+              '@type': 'PostalAddress',
+              addressLocality: 'Perth',
+              addressRegion: 'WA',
+              addressCountry: 'AU',
+            },
           },
         },
       };
@@ -208,8 +220,51 @@ export function applyDynamicSeoMeta(params: {
       return;
     }
 
+    if (page === 'collection' && collection) {
+      const canonicalUrl = `${origin}/${collection.slug}`;
+      const leadImage = collectionProducts?.[0]?.imageUrl
+        ? toAbsoluteAsset(collectionProducts[0].imageUrl, origin)
+        : `${origin}/og-image.jpg`;
+
+      document.title = collection.metaTitle;
+      upsertMeta('name', 'description', collection.metaDescription.slice(0, 160));
+      upsertCanonical(canonicalUrl);
+      upsertMeta('property', 'og:site_name', "Tam's Dream World");
+      upsertMeta('property', 'og:type', 'website');
+      upsertMeta('property', 'og:title', collection.metaTitle);
+      upsertMeta('property', 'og:description', collection.metaDescription);
+      upsertMeta('property', 'og:url', canonicalUrl);
+      upsertMeta('property', 'og:image', leadImage);
+      upsertMeta('name', 'twitter:card', 'summary_large_image');
+      upsertMeta('name', 'twitter:title', collection.metaTitle);
+      upsertMeta('name', 'twitter:description', collection.metaDescription);
+      upsertMeta('name', 'twitter:image', leadImage);
+
+      const listItems = (collectionProducts || []).slice(0, 48).map((item, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        url: `${origin}/product/${getProductSlug(item)}`,
+        name: item.name,
+      }));
+
+      const collectionSchema: Record<string, unknown> = {
+        '@type': 'CollectionPage',
+        name: collection.h1,
+        description: collection.metaDescription,
+        url: canonicalUrl,
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: listItems.length,
+          itemListElement: listItems,
+        },
+      };
+
+      upsertJsonLd([localBusinessSchema, collectionSchema]);
+      return;
+    }
+
     const pageConfigs: Record<
-      Exclude<PageView, 'product' | 'promo_helper'>,
+      Exclude<PageView, 'product' | 'collection' | 'promo_helper'>,
       { path: string; title: string; description: string }
     > = {
       home: {
@@ -245,7 +300,9 @@ export function applyDynamicSeoMeta(params: {
             title: "Handmade Piece | Tam's Dream World",
             description: pageConfigs.home.description,
           }
-        : pageConfigs[page];
+        : page === 'collection'
+          ? pageConfigs.home
+          : pageConfigs[page];
 
     const canonicalUrl = `${origin}${cfg.path}`;
     document.title = cfg.title;

@@ -1,5 +1,12 @@
 import { CATALOG_RAW_PRODUCTS, type RawCatalogProduct } from '../data/catalogRaw';
 import {
+  deriveProductAestheticTags,
+  getNumericAudPrice,
+  SEO_COLLECTIONS,
+  type AestheticTag,
+  type SeoCollectionConfig,
+} from '../data/seoCollections';
+import {
   DEFAULT_PERTH_DISPATCH_TEXT,
   getProductSlug,
   sanitizeMediaUrl,
@@ -23,9 +30,12 @@ export interface SsrProduct {
   imageAltText: string;
   windowLightPhotos: string[];
   sunlightVideoUrl: string;
+  priceAUD: number;
   price: string;
   inStock: boolean;
   stockCount: number;
+  featured: boolean;
+  tags: AestheticTag[];
 }
 
 export const DEFAULT_SSR_SETTINGS: StoreSettings = {
@@ -147,6 +157,10 @@ export function buildSsrProducts(
       ).trim(),
       windowLightPhotos: extraPhotos,
       sunlightVideoUrl: sanitizeMediaUrl(item.sunlightVideoUrl, 'video'),
+      priceAUD: getNumericAudPrice({
+        price: String(item.price ?? rawMatch?.price ?? '49.00').trim(),
+        priceAUD: item.priceAUD ?? rawMatch?.priceAUD,
+      }),
       price: String(item.price ?? rawMatch?.price ?? '49.00').trim(),
       inStock: item.inStock !== false,
       stockCount:
@@ -155,6 +169,19 @@ export function buildSsrProducts(
           : item.inStock === false
             ? 0
             : (rawMatch?.stockCount ?? 1),
+      featured: Boolean(item.featured ?? rawMatch?.featured),
+      tags: deriveProductAestheticTags({
+        name,
+        category: item.category || rawMatch?.category || 'dream_catcher',
+        colours: String(item.colours || rawMatch?.colours || '').trim(),
+        materials: String(item.materials || rawMatch?.materials || '').trim(),
+        details: String(item.details || rawMatch?.details || '').trim(),
+        price: String(item.price ?? rawMatch?.price ?? '49.00').trim(),
+        priceAUD: item.priceAUD ?? rawMatch?.priceAUD,
+        isCrystalGem: item.isCrystalGem ?? rawMatch?.isCrystalGem,
+        colorTags: item.colorTags ?? rawMatch?.colorTags,
+        colourTags: item.colourTags ?? rawMatch?.colourTags,
+      }),
     };
   });
 }
@@ -255,6 +282,7 @@ export function renderPreRenderedHomeHtml(
   const headTags = `    <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}" />
     <link rel="canonical" href="${origin}/" />
+    <link rel="alternate" type="application/rss+xml" title="Tam's Dream World Product Feed" href="${origin}/feed.xml" />
     <meta property="og:site_name" content="Tam's Dream World" />
     <meta property="og:title" content="${escapeHtml(title)}" />
     <meta property="og:description" content="${escapeHtml(description)}" />
@@ -289,6 +317,11 @@ export function renderPreRenderedHomeHtml(
     })
     .join('\n');
 
+  const collectionLinksHtml = SEO_COLLECTIONS.map(
+    (c) =>
+      `<a href="/${escapeHtml(c.slug)}" style="color:#00D4FF;margin-right:14px;display:inline-block;margin-bottom:6px;">${escapeHtml(c.navLabel)}</a>`,
+  ).join('\n');
+
   const rootHtml = `<main style="max-width:1160px;margin:0 auto;padding:24px 16px;font-family:sans-serif;color:#ffffff;">
       <header style="margin-bottom:24px;">
         <nav aria-label="Main navigation" style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px;font-size:14px;font-weight:700;">
@@ -303,6 +336,10 @@ export function renderPreRenderedHomeHtml(
       <section aria-label="Handmade Product Catalogue" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;">
         ${cardsHtml}
       </section>
+      <footer style="margin-top:36px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.14);">
+        <h2 style="font-size:16px;margin:0 0 10px;color:#7CF2C0;">Popular Perth Gift &amp; Decor Collections</h2>
+        <nav aria-label="Gift and decor collections" style="font-size:13px;">${collectionLinksHtml}</nav>
+      </footer>
     </main>`;
 
   return injectHeadAndRoot(templateHtml, headTags, rootHtml);
@@ -354,9 +391,19 @@ export function renderPreRenderedProductHtml(
         ? 'https://schema.org/InStock'
         : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',
+      areaServed: {
+        '@type': 'Country',
+        name: 'Australia',
+      },
       seller: {
-        '@type': 'Organization',
+        '@type': 'LocalBusiness',
         name: "Tam's Dream World",
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Perth',
+          addressRegion: 'WA',
+          addressCountry: 'AU',
+        },
       },
     },
   };
@@ -441,4 +488,269 @@ export function renderNoIndexPromoHelperHtml(templateHtml: string): string {
 
   return injectHeadAndRoot(templateHtml, headTags, rootHtml);
 }
+
+export function renderPreRenderedCollectionHtml(
+  templateHtml: string,
+  collection: SeoCollectionConfig,
+  matchingProducts: SsrProduct[],
+  allCollections: SeoCollectionConfig[] = SEO_COLLECTIONS,
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/${collection.slug}`;
+  const leadImage = matchingProducts[0]
+    ? toAbsoluteUrl(matchingProducts[0].imageUrl, origin)
+    : `${origin}/og-image.jpg`;
+
+  const localBusinessSchema = {
+    '@context': 'https://schema.org',
+    '@type': ['Store', 'LocalBusiness'],
+    name: "Tam's Dream World",
+    url: `${origin}/`,
+    image: `${origin}/og-image.jpg`,
+    priceRange: 'AU$35 - AU$65',
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: 'Perth',
+      addressRegion: 'WA',
+      addressCountry: 'AU',
+    },
+    areaServed: [
+      { '@type': 'City', name: 'Perth' },
+      { '@type': 'Country', name: 'Australia' },
+    ],
+  };
+
+  const collectionSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: collection.h1,
+    description: collection.metaDescription,
+    url: canonicalUrl,
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: matchingProducts.length,
+      itemListElement: matchingProducts.map((p, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        url: `${origin}/product/${p.slug}`,
+        name: p.name,
+      })),
+    },
+  };
+
+  const headTags = `    <title>${escapeHtml(collection.metaTitle)}</title>
+    <meta name="description" content="${escapeHtml(collection.metaDescription.slice(0, 160))}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(collection.metaTitle)}" />
+    <meta property="og:description" content="${escapeHtml(collection.metaDescription)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(leadImage)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(collection.metaTitle)}" />
+    <meta name="twitter:description" content="${escapeHtml(collection.metaDescription)}" />
+    <meta name="twitter:image" content="${escapeHtml(leadImage)}" />
+    <script type="application/ld+json">${serializeJsonLd(localBusinessSchema)}</script>
+    <script type="application/ld+json">${serializeJsonLd(collectionSchema)}</script>`;
+
+  const cardsHtml = matchingProducts
+    .map((p) => {
+      const priceLabel = formatAudDisplay(p.price, settings);
+      return `<article style="border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:14px;background:#100626;">
+        <a href="/product/${escapeHtml(p.slug)}" style="color:#ffffff;text-decoration:none;display:block;">
+          <img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.imageAltText)}" loading="lazy" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;" />
+          <h2 style="margin:10px 0 4px;font-size:16px;font-weight:800;">${escapeHtml(p.name)}</h2>
+        </a>
+        <p style="margin:0 0 4px;color:#FFD166;font-weight:800;">${escapeHtml(priceLabel)} AUD</p>
+        <p style="margin:0 0 4px;font-size:13px;color:#7CF2C0;">${escapeHtml(p.size)}</p>
+        <p style="margin:0;font-size:13px;color:#E9D5FF;">${escapeHtml(p.details)}</p>
+      </article>`;
+    })
+    .join('\n');
+
+  const otherLinksHtml = allCollections
+    .filter((c) => c.slug !== collection.slug)
+    .map(
+      (c) =>
+        `<a href="/${escapeHtml(c.slug)}" style="color:#00D4FF;margin-right:14px;display:inline-block;margin-bottom:6px;">${escapeHtml(c.navLabel)}</a>`,
+    )
+    .join('\n');
+
+  const rootHtml = `<main style="max-width:1160px;margin:0 auto;padding:24px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;">
+        <a href="/" style="color:#00D4FF;">Home</a> / <span>${escapeHtml(collection.navLabel)}</span>
+      </nav>
+      <header style="margin-bottom:24px;">
+        <p style="margin:0 0 6px;color:#00FF9D;font-weight:700;text-transform:uppercase;font-size:12px;">${escapeHtml(collection.eyebrow)}</p>
+        <h1 style="font-size:32px;font-weight:900;margin:0 0 10px;">${escapeHtml(collection.h1)}</h1>
+        <p style="margin:0 0 8px;max-width:780px;color:#E9D5FF;line-height:1.55;">${escapeHtml(collection.intro)}</p>
+        <p style="margin:0;font-size:13px;color:#7CF2C0;">${escapeHtml(collection.localNote)}</p>
+      </header>
+      <section aria-label="${escapeHtml(collection.h1)}" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;">
+        ${cardsHtml}
+      </section>
+      <footer style="margin-top:36px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.14);">
+        <h2 style="font-size:16px;margin:0 0 10px;color:#7CF2C0;">More Perth Gift &amp; Decor Collections</h2>
+        <nav aria-label="Related collections" style="font-size:13px;">${otherLinksHtml}</nav>
+      </footer>
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
+export interface StructuredCatalogItem {
+  id: string;
+  slug: string;
+  url: string;
+  title: string;
+  name: string;
+  priceAUD: number;
+  price: string;
+  currency: 'AUD';
+  category: ProductCategory;
+  categoryLabel: string;
+  dimensions: string;
+  materials: string;
+  colours: string;
+  description: string;
+  imageUrl: string;
+  absoluteImageUrl: string;
+  imageAltText: string;
+  inStock: boolean;
+  stockCount: number;
+  tags: AestheticTag[];
+}
+
+export function buildStructuredProductsJson(
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): {
+  store: string;
+  domain: string;
+  location: string;
+  currency: 'AUD';
+  generatedAt: string;
+  totalProducts: number;
+  products: StructuredCatalogItem[];
+} {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+
+  return {
+    store: "Tam's Dream World",
+    domain,
+    location: 'Perth, WA, Australia',
+    currency: 'AUD',
+    generatedAt: new Date().toISOString(),
+    totalProducts: products.length,
+    products: products.map((p) => {
+      const priceStr = normalizePriceNumber(p.price);
+      return {
+        id: p.id,
+        slug: p.slug,
+        url: `${origin}/product/${p.slug}`,
+        title: p.name,
+        name: p.name,
+        priceAUD: Number(priceStr),
+        price: priceStr,
+        currency: 'AUD',
+        category: p.category,
+        categoryLabel: ssrCategoryLabel(p.category),
+        dimensions: p.size,
+        materials: p.materials,
+        colours: p.colours,
+        description: p.details,
+        imageUrl: p.imageUrl,
+        absoluteImageUrl: toAbsoluteUrl(p.imageUrl, origin),
+        imageAltText: p.imageAltText,
+        inStock: p.inStock && p.stockCount > 0,
+        stockCount: p.stockCount,
+        tags: p.tags,
+      };
+    }),
+  };
+}
+
+function escapeXml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function guessImageMimeType(url: string): string {
+  const lower = url.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return 'image/webp';
+}
+
+export function buildRssFeedXml(
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+  getAssetByteLength?: (imageUrl: string) => number,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const buildDate = new Date().toUTCString();
+
+  const itemsXml = products
+    .map((p, idx) => {
+      const productUrl = `${origin}/product/${p.slug}`;
+      const absImage = toAbsoluteUrl(p.imageUrl, origin);
+      const priceStr = normalizePriceNumber(p.price);
+      const priceDisplay = `AU$${priceStr}`;
+      const byteLength = getAssetByteLength ? getAssetByteLength(p.imageUrl) : 48000;
+      const mimeType = guessImageMimeType(absImage);
+      // Stagger pubDate slightly (1 min apart) for clean deterministic ordering in RSS readers & Pinterest
+      const itemDate = new Date(Date.now() - idx * 60_000).toUTCString();
+      const desc = `${p.name} — ${priceDisplay} AUD. ${p.details} Dimensions: ${p.size}. Materials: ${p.materials}. Handmade by Tamra in Perth, WA with 1–3 business day tracked Australia-wide shipping.`;
+      const categoriesXml = [ssrCategoryLabel(p.category), ...p.tags]
+        .map((cat) => `      <category>${escapeXml(cat)}</category>`)
+        .join('\n');
+
+      return `    <item>
+      <title>${escapeXml(`${p.name} — ${priceDisplay} AUD`)}</title>
+      <link>${escapeXml(productUrl)}</link>
+      <guid isPermaLink="true">${escapeXml(productUrl)}</guid>
+      <pubDate>${itemDate}</pubDate>
+      <description>${escapeXml(desc)}</description>
+${categoriesXml}
+      <enclosure url="${escapeXml(absImage)}" length="${Math.max(1024, byteLength)}" type="${mimeType}" />
+      <media:content url="${escapeXml(absImage)}" medium="image" type="${mimeType}" />
+    </item>`;
+    })
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Tam&apos;s Dream World — Handmade Sun Catchers &amp; Dream Catchers (Perth, WA)</title>
+    <link>${origin}/</link>
+    <description>Handmade crystal sun catchers, dream catchers, and boho macrame wall hangings crafted by Tamra in Perth, Western Australia. Prices in AUD with tracked Australia-wide shipping.</description>
+    <language>en-AU</language>
+    <lastBuildDate>${buildDate}</lastBuildDate>
+    <atom:link href="${origin}/feed.xml" rel="self" type="application/rss+xml" />
+    <image>
+      <url>${origin}/og-image.jpg</url>
+      <title>Tam&apos;s Dream World</title>
+      <link>${origin}/</link>
+    </image>
+${itemsXml}
+  </channel>
+</rss>
+`;
+}
+
 

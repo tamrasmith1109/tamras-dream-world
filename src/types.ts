@@ -162,6 +162,7 @@ export interface SubscriberRecord {
 export type PageView =
   | 'home'
   | 'product'
+  | 'collection'
   | 'about'
   | 'custom'
   | 'contact'

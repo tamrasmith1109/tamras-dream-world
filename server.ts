@@ -10,12 +10,19 @@ import dotenv from 'dotenv';
 import express, {type Request, type Response} from 'express';
 import nodemailer from 'nodemailer';
 import {
+  buildRssFeedXml,
   buildSsrProducts,
+  buildStructuredProductsJson,
   DEFAULT_SSR_SETTINGS,
   renderNoIndexPromoHelperHtml,
+  renderPreRenderedCollectionHtml,
   renderPreRenderedHomeHtml,
   renderPreRenderedProductHtml,
 } from './src/utils/ssrHtml.js';
+import {
+  getProductsForCollection,
+  SEO_COLLECTIONS,
+} from './src/data/seoCollections.js';
 import {findProductBySlug, slugifyText} from './src/utils/productSlug.js';
 import type {Product, StoreSettings} from './src/types.js';
 
@@ -3247,6 +3254,35 @@ async function createApp() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
 
+    for (const collection of SEO_COLLECTIONS) {
+      app.get(`/${collection.slug}`, async (_req: Request, res: Response) => {
+        try {
+          const staticColFile = path.join(distDir, `${collection.slug}.html`);
+          const html = await fs.readFile(staticColFile, 'utf8');
+          res.status(200).type('text/html; charset=utf-8').send(html);
+        } catch {
+          try {
+            const templateHtml = await fs.readFile(
+              path.join(distDir, 'index.html'),
+              'utf8',
+            );
+            const {ssrProducts, publicSettings} = await getSsrRenderContext(manifest);
+            const matching = getProductsForCollection(ssrProducts, collection);
+            const html = renderPreRenderedCollectionHtml(
+              templateHtml,
+              collection,
+              matching,
+              SEO_COLLECTIONS,
+              publicSettings,
+            );
+            res.status(200).type('text/html; charset=utf-8').send(html);
+          } catch {
+            res.sendFile(path.join(distDir, 'index.html'));
+          }
+        }
+      });
+    }
+
     app.get('/promo-helper', async (_req: Request, res: Response) => {
       try {
         const promoFile = path.join(distDir, 'promo-helper.html');
@@ -3317,6 +3353,50 @@ async function createApp() {
           : rawTemplate;
         const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
         res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    for (const collection of SEO_COLLECTIONS) {
+      app.get(`/${collection.slug}`, async (req: Request, res: Response, next) => {
+        try {
+          const rawTemplate = await fs.readFile(
+            path.resolve(__dirname, 'index.html'),
+            'utf8',
+          );
+          const {ssrProducts, publicSettings} = await getSsrRenderContext();
+          const matching = getProductsForCollection(ssrProducts, collection);
+          const ssrHtml = renderPreRenderedCollectionHtml(
+            rawTemplate,
+            collection,
+            matching,
+            SEO_COLLECTIONS,
+            publicSettings,
+          );
+          const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
+          res.status(200).type('text/html; charset=utf-8').send(html);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
+
+    app.get('/feed.xml', async (_req: Request, res: Response, next) => {
+      try {
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const xml = buildRssFeedXml(ssrProducts, publicSettings);
+        res.status(200).type('application/rss+xml; charset=utf-8').send(xml);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/products.json', async (_req: Request, res: Response, next) => {
+      try {
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const payload = buildStructuredProductsJson(ssrProducts, publicSettings);
+        res.status(200).type('application/json; charset=utf-8').json(payload);
       } catch (err) {
         next(err);
       }

@@ -28,6 +28,11 @@ import {
   findProductBySlug,
   slugifyText,
 } from './utils/productSlug';
+import {
+  findSeoCollectionBySlug,
+  getProductsForCollection,
+  isCollectionRouteSlug,
+} from './data/seoCollections';
 import { applyDynamicSeoMeta } from './utils/seoMeta';
 import type {
   ActiveModal,
@@ -102,11 +107,16 @@ const PromoHelperPage = lazy(() =>
     default: m.PromoHelperPage,
   })),
 );
+const SeoCollectionPage = lazy(() =>
+  import('./components/SeoCollectionPage').then((m) => ({
+    default: m.SeoCollectionPage,
+  })),
+);
 
 const CART_STORAGE_KEY = 'tdw_cart_v1';
 const WISHLIST_STORAGE_KEY = 'tdw_wishlist_v1';
 
-const PAGE_PATHS: Record<Exclude<PageView, 'product'>, string> = {
+const PAGE_PATHS: Record<Exclude<PageView, 'product' | 'collection'>, string> = {
   home: '/',
   about: '/about',
   custom: '/custom',
@@ -117,6 +127,7 @@ const PAGE_PATHS: Record<Exclude<PageView, 'product'>, string> = {
 function getRouteFromPathname(pathname: string): {
   page: PageView;
   productSlug: string | null;
+  collectionSlug: string | null;
 } {
   const clean = pathname.replace(/\/+$/, '');
   const lower = clean.toLowerCase();
@@ -131,21 +142,30 @@ function getRouteFromPathname(pathname: string): {
     return {
       page: 'product',
       productSlug: slugifyText(decoded) || 'handmade-piece',
+      collectionSlug: null,
+    };
+  }
+  const matchedCollectionSlug = isCollectionRouteSlug(lower);
+  if (matchedCollectionSlug) {
+    return {
+      page: 'collection',
+      productSlug: null,
+      collectionSlug: matchedCollectionSlug,
     };
   }
   if (lower === '/promo-helper') {
-    return { page: 'promo_helper', productSlug: null };
+    return { page: 'promo_helper', productSlug: null, collectionSlug: null };
   }
   if (lower === '/about' || lower === '/about-tam' || lower === '/about-tamra') {
-    return { page: 'about', productSlug: null };
+    return { page: 'about', productSlug: null, collectionSlug: null };
   }
   if (lower === '/custom' || lower === '/custom-orders') {
-    return { page: 'custom', productSlug: null };
+    return { page: 'custom', productSlug: null, collectionSlug: null };
   }
   if (lower === '/contact' || lower === '/email-tam') {
-    return { page: 'contact', productSlug: null };
+    return { page: 'contact', productSlug: null, collectionSlug: null };
   }
-  return { page: 'home', productSlug: null };
+  return { page: 'home', productSlug: null, collectionSlug: null };
 }
 
 function getInitialQueryState(): {
@@ -230,10 +250,13 @@ function StorefrontApp() {
   const initialRoute =
     typeof window !== 'undefined'
       ? getRouteFromPathname(window.location.pathname)
-      : { page: 'home' as PageView, productSlug: null };
+      : { page: 'home' as PageView, productSlug: null, collectionSlug: null };
   const [activePage, setActivePage] = useState<PageView>(initialRoute.page);
   const [activeProductSlug, setActiveProductSlug] = useState<string | null>(
     initialRoute.productSlug,
+  );
+  const [activeCollectionSlug, setActiveCollectionSlug] = useState<string | null>(
+    initialRoute.collectionSlug,
   );
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
@@ -300,6 +323,11 @@ function StorefrontApp() {
       ? findProductBySlug(products, activeProductSlug)
       : undefined;
 
+  const activeCollection =
+    activePage === 'collection' && activeCollectionSlug
+      ? findSeoCollectionBySlug(activeCollectionSlug)
+      : undefined;
+
   // Apply products update AND immediately sync any matching items in Cart & Wishlist
   const handleProductsChange = useCallback((nextProducts: Product[]) => {
     setProducts(nextProducts);
@@ -317,16 +345,28 @@ function StorefrontApp() {
       page: activePage,
       product: activeProduct,
       productSlug: activeProductSlug,
+      collection: activeCollection,
+      collectionProducts: activeCollection
+        ? getProductsForCollection(products, activeCollection)
+        : undefined,
       settings,
       productsCount: products.length,
     });
-  }, [activePage, activeProduct, activeProductSlug, settings, products.length]);
+  }, [
+    activePage,
+    activeProduct,
+    activeProductSlug,
+    activeCollection,
+    products,
+    settings,
+  ]);
 
   useEffect(() => {
     const onPopState = () => {
       const next = getRouteFromPathname(window.location.pathname);
       setActivePage(next.page);
       setActiveProductSlug(next.productSlug);
+      setActiveCollectionSlug(next.collectionSlug);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', onPopState);
@@ -349,6 +389,7 @@ function StorefrontApp() {
         category?: ShopCategoryFilter;
         scrollToShop?: boolean;
         productSlug?: string;
+        collectionSlug?: string;
       },
     ) => {
       if (options?.category) {
@@ -366,18 +407,39 @@ function StorefrontApp() {
           );
         }
         setActiveProductSlug(cleanSlug);
+        setActiveCollectionSlug(null);
         setActivePage('product');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
-      const fallbackPage: Exclude<PageView, 'product'> =
-        page === 'product' ? 'home' : page;
+      if (page === 'collection' && options?.collectionSlug) {
+        const matched = findSeoCollectionBySlug(options.collectionSlug);
+        if (matched) {
+          const targetPath = `/${matched.slug}`;
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState(
+              { page: 'collection', collectionSlug: matched.slug },
+              '',
+              targetPath,
+            );
+          }
+          setActiveProductSlug(null);
+          setActiveCollectionSlug(matched.slug);
+          setActivePage('collection');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
+
+      const fallbackPage: Exclude<PageView, 'product' | 'collection'> =
+        page === 'product' || page === 'collection' ? 'home' : page;
       const targetPath = PAGE_PATHS[fallbackPage];
       if (window.location.pathname !== targetPath) {
         window.history.pushState({ page: fallbackPage }, '', targetPath);
       }
       setActiveProductSlug(null);
+      setActiveCollectionSlug(null);
       setActivePage(fallbackPage);
 
       if (fallbackPage === 'home' && options?.scrollToShop) {
@@ -784,6 +846,24 @@ function StorefrontApp() {
                 </div>
               </section>
             )}
+          </Suspense>
+        )}
+
+        {activePage === 'collection' && activeCollection && (
+          <Suspense fallback={<PageLoaderFallback />}>
+            <SeoCollectionPage
+              collection={activeCollection}
+              products={products}
+              settings={settings}
+              cart={cart}
+              wishlistIds={wishlistIds}
+              onNavigate={handleNavigate}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={handleAddToCart}
+              onBuyNowWithPayPal={handleBuyNowWithPayPal}
+              onOpenPolicy={setActivePolicy}
+              onTrackProductClick={handleTrackProductClick}
+            />
           </Suspense>
         )}
 

@@ -19,13 +19,21 @@ export function getProductSlug(
   if (product.slug && product.slug.trim()) {
     return slugifyText(product.slug);
   }
-  const cleanId = slugifyText(product.id);
-  if (/^dc-\d+$/i.test(cleanId)) {
-    const primaryTitle = product.name.split('—')[0] || product.name;
-    const titleSlug = slugifyText(primaryTitle);
-    return titleSlug ? `${cleanId}-${titleSlug}` : cleanId;
+  const primaryTitle = product.name.split('—')[0] || product.name;
+  const titleSlug = slugifyText(primaryTitle);
+  if (titleSlug) {
+    return titleSlug;
   }
-  return cleanId || slugifyText(product.name) || 'handmade-piece';
+  return slugifyText(product.id) || 'handmade-piece';
+}
+
+function getLegacyPrefixedSlug(
+  product: Pick<Product, 'id' | 'name'>,
+): string {
+  const cleanId = slugifyText(product.id);
+  const primaryTitle = product.name.split('—')[0] || product.name;
+  const titleSlug = slugifyText(primaryTitle);
+  return cleanId && titleSlug ? `${cleanId}-${titleSlug}` : cleanId;
 }
 
 export function findProductBySlug<
@@ -36,6 +44,7 @@ export function findProductBySlug<
   return products.find(
     (p) =>
       getProductSlug(p) === target ||
+      getLegacyPrefixedSlug(p) === target ||
       slugifyText(p.id) === target ||
       (p.slug ? slugifyText(p.slug) === target : false),
   );

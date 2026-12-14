@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { submitSubscriber } from '../utils/storeApi';
 import { TESTIMONIALS } from '../data/defaults';
+import { SEO_COLLECTIONS } from '../data/seoCollections';
 import { BrandLogo } from './BrandLogo';
 import type {
   PageView,
@@ -23,7 +24,11 @@ interface TestimonialsNewsletterFooterProps {
   showHomeExtras?: boolean;
   onNavigate: (
     page: PageView,
-    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
+    opts?: {
+      category?: ShopCategoryFilter;
+      scrollToShop?: boolean;
+      collectionSlug?: string;
+    },
   ) => void;
   onOpenPolicy: (policy: PolicyModalType) => void;
   onOpenContactModal: (tab?: 'contact' | 'custom') => void;
@@ -393,7 +398,32 @@ export const TestimonialsNewsletterFooter: React.FC<
             </div>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#E9D5FF]/70">
+          {/* Subtle Crawlable Gift & Decor Collection Links */}
+          <nav
+            aria-label="Gift and decor collections"
+            className="mt-10 pt-5 border-t border-white/10"
+          >
+            <p className="text-[11px] font-display font-bold uppercase tracking-[0.18em] text-[#7CF2C0]/80 mb-2.5">
+              Popular Perth Gift &amp; Decor Collections
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#E9D5FF]/75">
+              {SEO_COLLECTIONS.map((col) => (
+                <a
+                  key={col.slug}
+                  href={`/${col.slug}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('collection', { collectionSlug: col.slug });
+                  }}
+                  className="hover:text-[#00D4FF] transition-colors"
+                >
+                  {col.navLabel}
+                </a>
+              ))}
+            </div>
+          </nav>
+
+          <div className="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#E9D5FF]/70">
             <p>
               &copy; {new Date().getFullYear()} Tam&apos;s Dream World (
               {settings.domain || 'tamsdreamworld.com'}). All rights reserved.

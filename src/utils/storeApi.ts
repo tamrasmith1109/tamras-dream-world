@@ -450,6 +450,21 @@ export function subscribeStoreSync(handlers: {
   };
 }
 
+function withSoftTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    promise
+      .then((val) => {
+        clearTimeout(timer);
+        resolve(val);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        resolve(fallback);
+      });
+  });
+}
+
 export async function loadPublicStore(): Promise<{
   products: Product[];
   settings: StoreSettings;
@@ -459,8 +474,8 @@ export async function loadPublicStore(): Promise<{
 
   const [res, firestoreProducts, firestoreSettings] = await Promise.all([
     fetchJsonSafe('/api/store/public'),
-    fetchFirestorePublishedProducts().catch(() => null),
-    fetchFirestoreStoreSettings().catch(() => null),
+    withSoftTimeout(fetchFirestorePublishedProducts(), 4500, null),
+    withSoftTimeout(fetchFirestoreStoreSettings(), 4500, null),
   ]);
 
   const serverProducts =
@@ -1144,6 +1159,7 @@ export async function trackSiteVisit(page: PageView): Promise<PublicAnalyticsSum
       const pageTitles: Record<PageView, string> = {
         home: 'Shop Gallery',
         product: 'Product Page',
+        collection: 'Gift Collection',
         about: 'About Tamra',
         custom: 'Custom Builder',
         contact: 'Email Tam',
