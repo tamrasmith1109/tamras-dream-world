@@ -89,6 +89,7 @@ function normalizePriceString(rawPrice: string, fallback = '49.00'): string {
 
 export function applyDynamicSeoMeta(params: {
   page: PageView;
+  isFinderRoute?: boolean;
   product?: Product;
   productSlug?: string | null;
   collection?: SeoCollectionConfig;
@@ -99,7 +100,15 @@ export function applyDynamicSeoMeta(params: {
   if (typeof document === 'undefined') return;
 
   try {
-    const { page, product, productSlug, collection, collectionProducts, settings } = params;
+    const {
+      page,
+      isFinderRoute,
+      product,
+      productSlug,
+      collection,
+      collectionProducts,
+      settings,
+    } = params;
     const origin = resolveOrigin(settings);
     const currencySym = settings.currencySymbol || 'AU$';
 
@@ -294,15 +303,22 @@ export function applyDynamicSeoMeta(params: {
     };
 
     const cfg =
-      page === 'product'
+      isFinderRoute
         ? {
-            path: productSlug ? `/product/${productSlug}` : '/',
-            title: "Handmade Piece | Tam's Dream World",
-            description: pageConfigs.home.description,
+            path: '/finder',
+            title: "Find Your Dream Piece – Gift & Room Finder | Tam's Dream World",
+            description:
+              'Answer 3 quick questions to match handmade Perth crystal sun catchers and boho dream catchers to your room vibe, colour palette, and gift recipient.',
           }
-        : page === 'collection'
-          ? pageConfigs.home
-          : pageConfigs[page];
+        : page === 'product'
+          ? {
+              path: productSlug ? `/product/${productSlug}` : '/',
+              title: "Handmade Piece | Tam's Dream World",
+              description: pageConfigs.home.description,
+            }
+          : page === 'collection'
+            ? pageConfigs.home
+            : pageConfigs[page];
 
     const canonicalUrl = `${origin}${cfg.path}`;
     document.title = cfg.title;

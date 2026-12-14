@@ -128,6 +128,7 @@ function getRouteFromPathname(pathname: string): {
   page: PageView;
   productSlug: string | null;
   collectionSlug: string | null;
+  isFinder: boolean;
 } {
   const clean = pathname.replace(/\/+$/, '');
   const lower = clean.toLowerCase();
@@ -143,6 +144,7 @@ function getRouteFromPathname(pathname: string): {
       page: 'product',
       productSlug: slugifyText(decoded) || 'handmade-piece',
       collectionSlug: null,
+      isFinder: false,
     };
   }
   const matchedCollectionSlug = isCollectionRouteSlug(lower);
@@ -151,21 +153,25 @@ function getRouteFromPathname(pathname: string): {
       page: 'collection',
       productSlug: null,
       collectionSlug: matchedCollectionSlug,
+      isFinder: false,
     };
   }
+  if (lower === '/finder') {
+    return { page: 'home', productSlug: null, collectionSlug: null, isFinder: true };
+  }
   if (lower === '/promo-helper') {
-    return { page: 'promo_helper', productSlug: null, collectionSlug: null };
+    return { page: 'promo_helper', productSlug: null, collectionSlug: null, isFinder: false };
   }
   if (lower === '/about' || lower === '/about-tam' || lower === '/about-tamra') {
-    return { page: 'about', productSlug: null, collectionSlug: null };
+    return { page: 'about', productSlug: null, collectionSlug: null, isFinder: false };
   }
   if (lower === '/custom' || lower === '/custom-orders') {
-    return { page: 'custom', productSlug: null, collectionSlug: null };
+    return { page: 'custom', productSlug: null, collectionSlug: null, isFinder: false };
   }
   if (lower === '/contact' || lower === '/email-tam') {
-    return { page: 'contact', productSlug: null, collectionSlug: null };
+    return { page: 'contact', productSlug: null, collectionSlug: null, isFinder: false };
   }
-  return { page: 'home', productSlug: null, collectionSlug: null };
+  return { page: 'home', productSlug: null, collectionSlug: null, isFinder: false };
 }
 
 function getInitialQueryState(): {
@@ -250,7 +256,7 @@ function StorefrontApp() {
   const initialRoute =
     typeof window !== 'undefined'
       ? getRouteFromPathname(window.location.pathname)
-      : { page: 'home' as PageView, productSlug: null, collectionSlug: null };
+      : { page: 'home' as PageView, productSlug: null, collectionSlug: null, isFinder: false };
   const [activePage, setActivePage] = useState<PageView>(initialRoute.page);
   const [activeProductSlug, setActiveProductSlug] = useState<string | null>(
     initialRoute.productSlug,
@@ -258,6 +264,7 @@ function StorefrontApp() {
   const [activeCollectionSlug, setActiveCollectionSlug] = useState<string | null>(
     initialRoute.collectionSlug,
   );
+  const [isFinderRoute, setIsFinderRoute] = useState<boolean>(initialRoute.isFinder);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
 
@@ -269,7 +276,7 @@ function StorefrontApp() {
     initialQuery.quizCode,
   );
   const [activeModal, setActiveModal] = useState<ActiveModal>(
-    initialQuery.quizCode ? 'quiz' : 'none',
+    initialQuery.quizCode || initialRoute.isFinder ? 'quiz' : 'none',
   );
   const [activePolicy, setActivePolicy] = useState<PolicyModalType | null>(null);
   const [contactModalTab, setContactModalTab] = useState<'contact' | 'custom'>(
@@ -343,6 +350,7 @@ function StorefrontApp() {
   useEffect(() => {
     applyDynamicSeoMeta({
       page: activePage,
+      isFinderRoute,
       product: activeProduct,
       productSlug: activeProductSlug,
       collection: activeCollection,
@@ -354,6 +362,7 @@ function StorefrontApp() {
     });
   }, [
     activePage,
+    isFinderRoute,
     activeProduct,
     activeProductSlug,
     activeCollection,
@@ -367,6 +376,10 @@ function StorefrontApp() {
       setActivePage(next.page);
       setActiveProductSlug(next.productSlug);
       setActiveCollectionSlug(next.collectionSlug);
+      setIsFinderRoute(next.isFinder);
+      if (next.isFinder) {
+        setActiveModal('quiz');
+      }
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', onPopState);
@@ -395,6 +408,7 @@ function StorefrontApp() {
       if (options?.category) {
         setSelectedCategory(options.category);
       }
+      setIsFinderRoute(false);
 
       if (page === 'product' && options?.productSlug) {
         const cleanSlug = slugifyText(options.productSlug) || 'handmade-piece';
@@ -958,6 +972,12 @@ function StorefrontApp() {
             onClose={() => {
               setActiveModal('none');
               setInitialQuizCode(null);
+              if (isFinderRoute) {
+                setIsFinderRoute(false);
+                if (typeof window !== 'undefined' && window.location.pathname === '/finder') {
+                  window.history.replaceState({ page: 'home' }, '', '/');
+                }
+              }
             }}
             onNavigate={handleNavigate}
             onAddToCart={handleAddToCart}

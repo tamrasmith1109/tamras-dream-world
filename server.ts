@@ -11,11 +11,13 @@ import express, {type Request, type Response} from 'express';
 import nodemailer from 'nodemailer';
 import {
   buildRssFeedXml,
+  buildSitemapXml,
   buildSsrProducts,
   buildStructuredProductsJson,
   DEFAULT_SSR_SETTINGS,
   renderNoIndexPromoHelperHtml,
   renderPreRenderedCollectionHtml,
+  renderPreRenderedFinderHtml,
   renderPreRenderedHomeHtml,
   renderPreRenderedProductHtml,
 } from './src/utils/ssrHtml.js';
@@ -3283,6 +3285,57 @@ async function createApp() {
       });
     }
 
+    app.get('/sitemap.xml', async (_req: Request, res: Response) => {
+      try {
+        const xml = await fs.readFile(path.join(distDir, 'sitemap.xml'), 'utf8');
+        res.status(200).type('application/xml; charset=utf-8').send(xml);
+      } catch {
+        const {ssrProducts, publicSettings} = await getSsrRenderContext(manifest);
+        const domain = (publicSettings.domain || 'tamsdreamworld.com')
+          .replace(/^https?:\/\//i, '')
+          .replace(/\/+$/, '');
+        const xml = buildSitemapXml(
+          `https://${domain}`,
+          ssrProducts.map((p) => p.slug),
+        );
+        res.status(200).type('application/xml; charset=utf-8').send(xml);
+      }
+    });
+
+    app.get('/feed.xml', async (_req: Request, res: Response) => {
+      try {
+        const xml = await fs.readFile(path.join(distDir, 'feed.xml'), 'utf8');
+        res.status(200).type('application/rss+xml; charset=utf-8').send(xml);
+      } catch {
+        const {ssrProducts, publicSettings} = await getSsrRenderContext(manifest);
+        const xml = buildRssFeedXml(ssrProducts, publicSettings);
+        res.status(200).type('application/rss+xml; charset=utf-8').send(xml);
+      }
+    });
+
+    app.get('/robots.txt', async (_req: Request, res: Response) => {
+      try {
+        const txt = await fs.readFile(path.join(distDir, 'robots.txt'), 'utf8');
+        res.status(200).type('text/plain; charset=utf-8').send(txt);
+      } catch {
+        res
+          .status(200)
+          .type('text/plain; charset=utf-8')
+          .send(
+            'User-agent: *\nAllow: /\nDisallow: /promo-helper\n\nSitemap: https://tamsdreamworld.com/sitemap.xml\n',
+          );
+      }
+    });
+
+    app.get('/finder', async (_req: Request, res: Response) => {
+      try {
+        const html = await fs.readFile(path.join(distDir, 'finder.html'), 'utf8');
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch {
+        res.sendFile(path.join(distDir, 'index.html'));
+      }
+    });
+
     app.get('/promo-helper', async (_req: Request, res: Response) => {
       try {
         const promoFile = path.join(distDir, 'promo-helper.html');
@@ -3381,6 +3434,58 @@ async function createApp() {
         }
       });
     }
+
+    app.get('/sitemap.xml', async (_req: Request, res: Response, next) => {
+      try {
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const domain = (publicSettings.domain || 'tamsdreamworld.com')
+          .replace(/^https?:\/\//i, '')
+          .replace(/\/+$/, '');
+        const xml = buildSitemapXml(
+          `https://${domain}`,
+          ssrProducts.map((p) => p.slug),
+        );
+        res.status(200).type('application/xml; charset=utf-8').send(xml);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/robots.txt', async (_req: Request, res: Response, next) => {
+      try {
+        const {publicSettings} = await getSsrRenderContext();
+        const domain = (publicSettings.domain || 'tamsdreamworld.com')
+          .replace(/^https?:\/\//i, '')
+          .replace(/\/+$/, '');
+        res
+          .status(200)
+          .type('text/plain; charset=utf-8')
+          .send(
+            `User-agent: *\nAllow: /\nDisallow: /promo-helper\n\nSitemap: https://${domain}/sitemap.xml\n`,
+          );
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get('/finder', async (req: Request, res: Response, next) => {
+      try {
+        const rawTemplate = await fs.readFile(
+          path.resolve(__dirname, 'index.html'),
+          'utf8',
+        );
+        const {ssrProducts, publicSettings} = await getSsrRenderContext();
+        const ssrHtml = renderPreRenderedFinderHtml(
+          rawTemplate,
+          ssrProducts,
+          publicSettings,
+        );
+        const html = await vite.transformIndexHtml(req.originalUrl, ssrHtml);
+        res.status(200).type('text/html; charset=utf-8').send(html);
+      } catch (err) {
+        next(err);
+      }
+    });
 
     app.get('/feed.xml', async (_req: Request, res: Response, next) => {
       try {

@@ -489,6 +489,56 @@ export function renderNoIndexPromoHelperHtml(templateHtml: string): string {
   return injectHeadAndRoot(templateHtml, headTags, rootHtml);
 }
 
+export function renderPreRenderedFinderHtml(
+  templateHtml: string,
+  products: SsrProduct[],
+  settings: StoreSettings = DEFAULT_SSR_SETTINGS,
+): string {
+  const domain = (settings.domain || 'tamsdreamworld.com')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const origin = `https://${domain}`;
+  const canonicalUrl = `${origin}/finder`;
+  const title = "Find Your Dream Piece – Gift & Room Finder | Tam's Dream World";
+  const description =
+    'Answer 3 quick questions to match handmade Perth crystal sun catchers and boho dream catchers to your room vibe, colour palette, and gift recipient.';
+
+  const headTags = `    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="Tam's Dream World" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(`${origin}/og-image.jpg`)}" />`;
+
+  const featuredMarkup = products
+    .slice(0, 6)
+    .map(
+      (p) =>
+        `<li><a href="/product/${escapeHtml(p.slug)}" style="color:#00D4FF;">${escapeHtml(p.name)} — ${escapeHtml(formatAudDisplay(p.price, settings))}</a></li>`,
+    )
+    .join('\n');
+
+  const rootHtml = `<main style="max-width:860px;margin:0 auto;padding:32px 16px;font-family:sans-serif;color:#ffffff;">
+      <nav aria-label="Breadcrumb" style="margin-bottom:14px;font-size:14px;">
+        <a href="/" style="color:#00D4FF;">Home</a> / <span>Find Your Dream Piece</span>
+      </nav>
+      <h1 style="font-size:32px;font-weight:900;margin:0 0 10px;">Find Your Dream Piece — Gift &amp; Room Finder</h1>
+      <p style="color:#E9D5FF;line-height:1.6;margin:0 0 18px;">${escapeHtml(description)}</p>
+      <h2 style="font-size:18px;margin:0 0 10px;color:#7CF2C0;">Popular Handmade Recommendations from Perth, WA</h2>
+      <ul style="line-height:1.8;padding-left:20px;">${featuredMarkup}</ul>
+      <p style="margin-top:20px;"><a href="/" style="color:#7CF2C0;">Browse all ${products.length} handmade sun catchers &amp; dream catchers</a></p>
+    </main>`;
+
+  return injectHeadAndRoot(templateHtml, headTags, rootHtml);
+}
+
 export function renderPreRenderedCollectionHtml(
   templateHtml: string,
   collection: SeoCollectionConfig,
@@ -678,13 +728,51 @@ export function buildStructuredProductsJson(
   };
 }
 
-function escapeXml(raw: unknown): string {
+export function escapeXml(raw: unknown): string {
   return String(raw ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+export function buildSitemapXml(
+  originInput: string,
+  productSlugs: Iterable<string>,
+  lastmod: string = new Date().toISOString().slice(0, 10),
+): string {
+  const origin = originInput.replace(/\/+$/, '');
+  const staticUrls: Array<{ loc: string; priority: string; changefreq: string }> = [
+    { loc: `${origin}/`, priority: '1.0', changefreq: 'weekly' },
+    { loc: `${origin}/finder`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/custom`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${origin}/about`, priority: '0.7', changefreq: 'monthly' },
+    { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
+  ];
+
+  const collectionUrls = SEO_COLLECTIONS.map((c) => ({
+    loc: `${origin}/${c.slug}`,
+    priority: '0.9',
+    changefreq: 'weekly',
+  }));
+
+  const uniqueProductSlugs = Array.from(new Set(productSlugs)).filter(Boolean);
+  const productUrls = uniqueProductSlugs.map((slug) => ({
+    loc: `${origin}/product/${slug}`,
+    priority: '0.85',
+    changefreq: 'weekly',
+  }));
+
+  const entries = [...staticUrls, ...collectionUrls, ...productUrls];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries
+    .map(
+      (entry) =>
+        `  <url>\n    <loc>${escapeXml(entry.loc)}</loc>\n    <lastmod>${escapeXml(lastmod)}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`,
+    )
+    .join('\n')}\n</urlset>\n`;
+
+  return xml.trimStart();
 }
 
 function guessImageMimeType(url: string): string {

@@ -7,12 +7,13 @@ import {
 } from '../src/data/seoCollections';
 import {
   buildRssFeedXml,
+  buildSitemapXml,
   buildSsrProducts,
   buildStructuredProductsJson,
   DEFAULT_SSR_SETTINGS,
-  escapeHtml,
   renderNoIndexPromoHelperHtml,
   renderPreRenderedCollectionHtml,
+  renderPreRenderedFinderHtml,
   renderPreRenderedHomeHtml,
   renderPreRenderedProductHtml,
 } from '../src/utils/ssrHtml';
@@ -149,7 +150,10 @@ async function main() {
     await fs.writeFile(outPath, collectionHtml, 'utf8');
   }
 
-  // 4. Pre-render unlisted /promo-helper with explicit noindex, nofollow
+  // 4. Pre-render /finder and unlisted /promo-helper (explicit noindex, nofollow)
+  const finderHtml = renderPreRenderedFinderHtml(templateHtml, ssrProducts, settings);
+  await fs.writeFile(path.join(DIST_DIR, 'finder.html'), finderHtml, 'utf8');
+
   const promoHelperHtml = renderNoIndexPromoHelperHtml(templateHtml);
   await fs.writeFile(
     path.join(DIST_DIR, 'promo-helper.html'),
@@ -171,50 +175,32 @@ async function main() {
     ssrProducts,
     settings,
     (imageUrl) => assetSizeMap.get(imageUrl) ?? 48000,
-  );
+  ).trimStart();
+  if (!feedXml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<rss ')) {
+    throw new Error('Generated feed.xml failed XML declaration check.');
+  }
   await fs.writeFile(path.join(DIST_DIR, 'feed.xml'), feedXml, 'utf8');
   await fs.writeFile(path.join(PUBLIC_DIR, 'feed.xml'), feedXml, 'utf8');
 
-  // 7. Generate sitemap.xml (homepage + 8 collections + core pages + 48 products; excluding /promo-helper) & robots.txt
+  // 7. Generate valid sitemap.xml (homepage + /finder + core pages + 8 collections + 48 products; excluding /promo-helper) & robots.txt
   const domain = (settings.domain || 'tamsdreamworld.com')
     .replace(/^https?:\/\//i, '')
     .replace(/\/+$/, '');
   const origin = `https://${domain}`;
   const today = new Date().toISOString().slice(0, 10);
 
-  const staticUrls = [
-    { loc: `${origin}/`, priority: '1.0', changefreq: 'weekly' },
-    { loc: `${origin}/custom`, priority: '0.9', changefreq: 'weekly' },
-    { loc: `${origin}/about`, priority: '0.7', changefreq: 'monthly' },
-    { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
-  ];
+  const sitemapXml = buildSitemapXml(origin, writtenSlugs, today);
+  if (
+    !sitemapXml.startsWith(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    )
+  ) {
+    throw new Error('Generated sitemap.xml failed strict XML header check.');
+  }
+  if (/&(?!amp;|lt;|gt;|quot;|apos;)/.test(sitemapXml)) {
+    throw new Error('Generated sitemap.xml contains an unescaped ampersand.');
+  }
 
-  const collectionUrls = SEO_COLLECTIONS.map((c) => ({
-    loc: `${origin}/${c.slug}`,
-    priority: '0.9',
-    changefreq: 'weekly',
-  }));
-
-  const productUrls = Array.from(writtenSlugs).map((slug) => ({
-    loc: `${origin}/product/${slug}`,
-    priority: '0.85',
-    changefreq: 'weekly',
-  }));
-
-  const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...staticUrls, ...collectionUrls, ...productUrls]
-  .map(
-    (entry) => `  <url>
-    <loc>${escapeHtml(entry.loc)}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>${entry.changefreq}</changefreq>
-    <priority>${entry.priority}</priority>
-  </url>`,
-  )
-  .join('\n')}
-</urlset>
-`;
   const robotsTxt = `User-agent: *\nAllow: /\nDisallow: /promo-helper\n\nSitemap: ${origin}/sitemap.xml\n`;
 
   await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
@@ -222,8 +208,19 @@ ${[...staticUrls, ...collectionUrls, ...productUrls]
   await fs.writeFile(path.join(PUBLIC_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
   await fs.writeFile(path.join(PUBLIC_DIR, 'robots.txt'), robotsTxt, 'utf8');
 
+  // 8. Ensure Cloudflare Pages _headers and _redirects are always present and up to date in dist/
+  for (const cfFile of ['_headers', '_redirects']) {
+    const srcPath = path.join(PUBLIC_DIR, cfFile);
+    const destPath = path.join(DIST_DIR, cfFile);
+    try {
+      await fs.copyFile(srcPath, destPath);
+    } catch {
+      // Optional file
+    }
+  }
+
   console.log(
-    `Pre-rendered dist/index.html + ${writtenSlugs.size} product pages + ${SEO_COLLECTIONS.length} SEO collections + products.json + feed.xml + sitemap.xml + robots.txt`,
+    `Pre-rendered dist/index.html + /finder + ${writtenSlugs.size} product pages + ${SEO_COLLECTIONS.length} SEO collections + products.json + feed.xml + sitemap.xml + robots.txt`,
   );
 }
 
