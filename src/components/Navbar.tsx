@@ -82,16 +82,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40">
-        {/* 1. Perth Shipping & Trust Announcement Bar */}
+        {/* 1. Slim Dismissible Announcement Bar */}
         {!bannerDismissed && (
-          <div className="relative bg-neon-tri text-[#070312] font-display font-extrabold text-[10px] sm:text-xs tracking-[0.08em] text-center py-1.5 px-9 shadow-[0_2px_14px_rgba(255,46,154,0.35)]">
+          <div className="relative bg-neon-tri text-[#070312] font-display font-black text-[10px] sm:text-xs tracking-[0.12em] uppercase text-center py-1 px-9 shadow-[0_2px_14px_rgba(255,46,154,0.35)]">
             <span className="block truncate">
               {announcementText || PERTH_TRUST_BANNER}
             </span>
             <button
               type="button"
               onClick={() => setBannerDismissed(true)}
-              aria-label="Dismiss shipping announcement"
+              aria-label="Dismiss announcement"
               className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[#070312]/80 hover:bg-black/15 hover:text-[#070312] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -204,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onOpenWishlist}
                 aria-label="View saved favourites"
                 title="Saved favourites"
-                className="icon-btn-neon !w-10 !h-10 sm:!w-11 sm:!h-11 hidden sm:inline-flex"
+                className="icon-btn-neon !w-10 !h-10 sm:!w-11 sm:!h-11"
               >
                 <Heart className="w-4 h-4 sm:w-5 sm:h-5 text-[#FF6FB5]" />
                 {wishlistCount > 0 && (
@@ -217,21 +217,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onOpenCart}
-                aria-label={`Open shopping cart (${cartCount} items)`}
+                aria-label={`Open shopping cart${cartCount > 0 ? ` (${cartCount} items)` : ''}`}
                 title="Shopping Cart"
-                className="icon-btn-neon !w-11 !h-11 border-[#00FF9D]/70"
+                className="icon-btn-neon !w-10 !h-10 sm:!w-11 sm:!h-11"
               >
                 <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-[#00FF9D]" />
-                <span
-                  aria-live="polite"
-                  className={`absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-black tabular-nums flex items-center justify-center transition-all ${
-                    cartCount > 0
-                      ? 'bg-[#00FF9D] text-[#070312] shadow-[0_0_12px_rgba(0,255,157,0.9)]'
-                      : 'bg-[#1D1140] border border-[#00FF9D]/60 text-[#7CF2C0]'
-                  }`}
-                >
-                  {cartCount}
-                </span>
+                {cartCount > 0 && (
+                  <span
+                    aria-live="polite"
+                    className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-[#00FF9D] text-[#070312] text-[10px] font-black tabular-nums flex items-center justify-center shadow-[0_0_12px_rgba(0,255,157,0.9)]"
+                  >
+                    {cartCount}
+                  </span>
+                )}
               </button>
 
               <button

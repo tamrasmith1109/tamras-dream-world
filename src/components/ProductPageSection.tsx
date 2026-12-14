@@ -259,15 +259,11 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   </div>
                 )}
 
-                <span
-                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-display font-black uppercase tracking-wider border backdrop-blur-md ${
-                    outOfStock
-                      ? 'bg-[#FF2E9A] border-white/40 text-white'
-                      : 'bg-[#070312]/85 border-[#00FF9D]/60 text-[#00FF9D]'
-                  }`}
-                >
-                  {outOfStock ? 'Sold Out' : `Handmade — ${stockCount} Available`}
-                </span>
+                {outOfStock && (
+                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#FF2E9A] text-white text-xs font-display font-black uppercase tracking-wider">
+                    Sold Out
+                  </span>
+                )}
               </div>
 
               {/* Media Switcher Strip */}

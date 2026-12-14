@@ -12,8 +12,6 @@ import {
   Search,
   ArrowUpDown,
   Check,
-  MapPin,
-  Truck,
   Gem,
 } from 'lucide-react';
 import type {
@@ -274,10 +272,11 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
     { id: 'sun_catcher', label: 'Sun Catchers', count: categoryCounts.sun_catcher },
     {
       id: 'crystal_gem',
-      label: 'Crystal & Gem Pieces',
+      label: 'Crystal & Gem',
       count: categoryCounts.crystal_gem,
       icon: true,
     },
+    { id: 'custom', label: 'Custom Orders', count: 0 },
   ];
 
   return (
@@ -460,7 +459,7 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
               {visibleProducts.map((product, index) => {
                 const isLiked = wishlistIds.includes(product.id);
                 const priceInfo = formatProductPrice(product.price, settings);
@@ -515,20 +514,14 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                         )}
                       </a>
 
-                      {/* Single Clean Stock Badge */}
-                      <span
-                        className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[10px] font-display font-extrabold uppercase tracking-wider backdrop-blur-md border ${
-                          outOfStock
-                            ? 'bg-[#070312]/90 text-[#FF6FB5] border-[#FF2E9A]'
-                            : 'bg-[#070312]/85 text-[#00FF9D] border-[#00FF9D]/55'
-                        }`}
-                      >
-                        {outOfStock
-                          ? 'Sold Out'
-                          : `Handmade — ${stockCount} Available`}
-                      </span>
+                      {/* Only show Sold Out tag on photo when out of stock */}
+                      {outOfStock && (
+                        <span className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full text-[10px] font-display font-black uppercase tracking-wider bg-[#070312]/92 text-[#FF6FB5] border border-[#FF2E9A]">
+                          Sold Out
+                        </span>
+                      )}
 
-                      {/* Top-right Save/Heart Button */}
+                      {/* Top-right Save/Heart Button (40px touch target) */}
                       <button
                         type="button"
                         onClick={() => onToggleWishlist(product.id)}
@@ -548,11 +541,14 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                     </div>
 
                     {/* Uniform Merchandised Card Body */}
-                    <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-3">
+                    <div className="p-3 sm:p-3.5 flex flex-col flex-1 justify-between gap-2.5">
                       <div className="space-y-1.5">
-                        <p className="text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF]/90 truncate">
+                        {/* Clean Unboxed Category Kicker + Subtle Stock Status */}
+                        <p className="text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF]/90 truncate">
                           {categoryLabel(product.category)}
-                          {isCrystalOrGemPiece(product) ? ' · Crystal & Gem' : ''}
+                          {!outOfStock && (
+                            <span className="text-[#7CF2C0]/80"> · {stockCount} Avail</span>
+                          )}
                         </p>
 
                         <a
@@ -563,46 +559,27 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                           }}
                           className="text-left block w-full cursor-pointer"
                         >
-                          <h3 className="font-display font-extrabold text-sm sm:text-[15px] text-white group-hover:text-[#00D4FF] transition-colors leading-snug line-clamp-2 min-h-[2.4em]">
+                          <h3 className="font-display font-extrabold text-[13px] sm:text-sm text-white group-hover:text-[#00D4FF] transition-colors leading-snug line-clamp-2 min-h-[2.4em]">
                             {product.name}
                           </h3>
                         </a>
 
-                        <p className="text-xs text-[#E9D5FF]/85 line-clamp-2 leading-relaxed">
-                          {product.details}
-                        </p>
-
-                        <div className="space-y-0.5 pt-0.5 text-[11px] text-[#E9D5FF]/80">
+                        <div className="space-y-0.5 text-[11px] text-[#E9D5FF]/85">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Palette className="w-3 h-3 text-[#FF6FB5] shrink-0" />
                             <span className="truncate">{product.colours}</span>
                           </div>
-                          <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="hidden sm:flex items-center gap-1.5 min-w-0">
                             <Ruler className="w-3 h-3 text-[#00D4FF] shrink-0" />
                             <span className="truncate">{product.dimensions || product.size}</span>
                           </div>
                         </div>
-
-                        {/* Sleek Reusable Perth / Dispatch Icon Badge Bar */}
-                        <div className="pt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-display font-bold uppercase tracking-wider text-[#7CF2C0]/90">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-[#00FF9D] shrink-0" />
-                            Perth, WA
-                          </span>
-                          <span aria-hidden="true" className="text-white/25">
-                            •
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Truck className="w-3 h-3 text-[#00D4FF] shrink-0" />
-                            1–3 Day Tracked
-                          </span>
-                        </div>
                       </div>
 
-                      {/* Price Baseline + Clear Add to Cart CTA */}
+                      {/* Price Baseline + Touch-Friendly CTA */}
                       <div className="pt-2.5 border-t border-white/10 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-display font-black text-base sm:text-lg text-[#FFD166] tabular-nums">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-display font-black text-sm sm:text-base text-[#FFD166] tabular-nums">
                             {priceInfo.label}
                           </span>
                           <a
@@ -626,23 +603,23 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             onClick={() => onAddToCart(product, 1)}
                             className={
                               outOfStock
-                                ? 'w-full min-h-[44px] py-2 px-3 rounded-full bg-white/10 border border-white/15 text-white/50 font-display font-bold uppercase text-xs cursor-not-allowed'
+                                ? 'w-full min-h-[40px] py-2 px-3 rounded-full bg-white/10 border border-white/15 text-white/50 font-display font-bold uppercase text-xs cursor-not-allowed'
                                 : inCartQty > 0
-                                  ? 'btn-neon-green w-full !min-h-[44px] !py-2 !px-3 text-xs'
-                                  : 'btn-neon-primary w-full !min-h-[44px] !py-2 !px-3 text-xs'
+                                  ? 'btn-neon-green w-full !min-h-[40px] !py-1.5 !px-3 text-[11px] sm:text-xs'
+                                  : 'btn-neon-primary w-full !min-h-[40px] !py-1.5 !px-3 text-[11px] sm:text-xs'
                             }
                           >
                             {!outOfStock &&
                               (inCartQty > 0 ? (
-                                <Check className="w-4 h-4 shrink-0" />
+                                <Check className="w-3.5 h-3.5 shrink-0" />
                               ) : (
-                                <ShoppingCart className="w-4 h-4 shrink-0" />
+                                <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                               ))}
                             <span className="truncate">
                               {outOfStock
                                 ? 'Sold Out'
                                 : inCartQty > 0
-                                  ? `In Cart (${inCartQty}) · Add Another`
+                                  ? `In Cart (${inCartQty}) · Add +`
                                   : 'Add to Cart'}
                             </span>
                           </button>
@@ -651,9 +628,9 @@ export const ShopSection: React.FC<ShopSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => onBuyNowWithPayPal(product, 1)}
-                              className="w-full min-h-[40px] py-1.5 px-3 rounded-full bg-[#FFC439] hover:bg-[#FFD166] active:scale-[0.98] text-[#003087] font-display font-black text-xs tracking-tight shadow-[0_0_14px_rgba(255,196,57,0.3)] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                              className="w-full min-h-[38px] py-1.5 px-3 rounded-full bg-[#FFC439] hover:bg-[#FFD166] active:scale-[0.98] text-[#003087] font-display font-black text-[11px] sm:text-xs tracking-tight shadow-[0_0_14px_rgba(255,196,57,0.3)] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                             >
-                              <span>Quick Buy with</span>
+                              <span>Pay with</span>
                               <span className="font-black tracking-tighter">
                                 Pay<span className="text-[#0070BA]">Pal</span>
                               </span>

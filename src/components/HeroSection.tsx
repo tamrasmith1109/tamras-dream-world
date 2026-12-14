@@ -154,7 +154,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <Globe2 className="w-4 h-4 text-[#00FF9D]" />
               </span>
               <span className="font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm text-white">
-                Free AU Ship Over AU$80
+                Ships From Perth, WA
               </span>
             </div>
 
