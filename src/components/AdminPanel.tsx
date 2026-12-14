@@ -102,6 +102,7 @@ interface ProductFormState {
   price: string;
   featured: boolean;
   inStock: boolean;
+  stockCount: number;
 }
 
 const EMPTY_PRODUCT_FORM: ProductFormState = {
@@ -121,6 +122,7 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   price: '',
   featured: true,
   inStock: true,
+  stockCount: 1,
 };
 
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -391,8 +393,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       windowLightPhotos: extraPhotos,
       sunlightVideoUrl: form.sunlightVideoUrl.trim().slice(0, 500),
       price: normalizeProductPrice(form.price),
+      title: form.name.trim().slice(0, 120),
+      colorTags:
+        derivedTags.length > 0
+          ? derivedTags
+          : existingProd?.colourTags || ['Custom'],
+      dimensions: (form.size.trim() || 'Medium').slice(0, 140),
+      priceAUD: Number(normalizeProductPrice(form.price) || 49),
+      stockCount: form.inStock ? Math.max(1, Math.floor(form.stockCount || 1)) : 0,
+      isCrystalGem:
+        existingProd?.isCrystalGem ??
+        /crystal|quartz|amethyst|citrine|gem|selenite|chakra|k9/i.test(
+          `${form.name} ${form.materials}`,
+        ),
       featured: form.featured,
-      inStock: form.inStock,
+      inStock: form.inStock && Math.floor(form.stockCount || 0) > 0,
       updatedAt: new Date().toISOString(),
     };
   };
@@ -424,6 +439,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       price: prod.price || '',
       featured: prod.featured,
       inStock: prod.inStock,
+      stockCount:
+        typeof prod.stockCount === 'number'
+          ? prod.stockCount
+          : prod.inStock
+            ? 1
+            : 0,
     });
   };
 
@@ -824,20 +845,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-[#04010C]/92 backdrop-blur-lg flex items-center justify-center p-2 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#04010C]/92 backdrop-blur-lg flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
     >
-      <div className="cosmic-panel w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden border-[#FFD166]/55 shadow-[0_0_65px_rgba(123,47,255,0.38)]">
+      <div
+        className={`cosmic-panel w-full ${
+          isUnlocked ? 'max-w-6xl' : 'max-w-sm sm:max-w-md'
+        } max-h-[94dvh] flex flex-col overflow-hidden border-[#FFD166]/55 shadow-[0_0_65px_rgba(123,47,255,0.38)]`}
+      >
         {/* Top Admin Header */}
-        <div className="p-4 sm:p-6 border-b border-white/10 bg-[#0A041E]/95 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#FF2E9A] via-[#7B2FFF] to-[#00D4FF] flex items-center justify-center shadow-[0_0_20px_rgba(255,46,154,0.5)]">
-              <Lock className="w-5 h-5 text-white" />
+        <div
+          className={`${
+            isUnlocked ? 'p-4 sm:p-6' : 'px-4 py-3'
+          } shrink-0 border-b border-white/10 bg-[#0A041E]/95 flex items-center justify-between gap-3`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className={`${
+                isUnlocked ? 'w-11 h-11 rounded-2xl' : 'w-9 h-9 rounded-xl'
+              } bg-gradient-to-br from-[#FF2E9A] via-[#7B2FFF] to-[#00D4FF] flex items-center justify-center shadow-[0_0_20px_rgba(255,46,154,0.5)] shrink-0`}
+            >
+              <Lock className={isUnlocked ? 'w-5 h-5 text-white' : 'w-4 h-4 text-white'} />
             </div>
-            <div>
-              <h2 className="font-display font-black uppercase text-lg sm:text-2xl heading-cosmic">
+            <div className="min-w-0">
+              <h2
+                className={`font-display font-black uppercase heading-cosmic truncate ${
+                  isUnlocked ? 'text-lg sm:text-2xl' : 'text-base sm:text-lg'
+                }`}
+              >
                 Tam&apos;s Admin Panel
               </h2>
-              <p className="text-xs text-[#7CF2C0] tabular-nums">
+              <p className="text-[11px] sm:text-xs text-[#7CF2C0] tabular-nums truncate">
                 {isUnlocked
                   ? `Studio Unlocked · ${analytics.totalVisitors.toLocaleString()} Visitors · ${analytics.totalProductClicks.toLocaleString()} Product Clicks`
                   : 'Enter Your 8-Digit Admin Passcode'}
@@ -845,7 +882,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             {isUnlocked && (
               <button
                 type="button"
@@ -860,109 +897,113 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Admin Panel"
-              className="icon-btn-neon w-10 h-10"
+              className="icon-btn-neon !w-9 !h-9"
             >
-              <X className="w-5 h-5 text-[#FF6FB5]" />
+              <X className="w-4 h-4 text-[#FF6FB5]" />
             </button>
           </div>
         </div>
 
         {/* Cosmic Neon Keypad Lock Screen */}
         {!isUnlocked ? (
-          <div className="p-6 sm:p-10 text-center max-w-sm mx-auto w-full space-y-6 my-auto">
-            <div className="space-y-2">
-              <div className="mx-auto w-14 h-14 rounded-full bg-[#FFD166]/15 border border-[#FFD166] flex items-center justify-center shadow-[0_0_24px_rgba(255,209,102,0.35)]">
-                <ShieldCheck className="w-7 h-7 text-[#FFD166]" />
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            <div className="text-center max-w-xs mx-auto w-full space-y-3.5">
+              <div className="flex items-center justify-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-[#FFD166]/15 border border-[#FFD166] flex items-center justify-center shadow-[0_0_16px_rgba(255,209,102,0.3)] shrink-0">
+                  <ShieldCheck className="w-5 h-5 text-[#FFD166]" />
+                </div>
+                <div className="text-left">
+                  <h3 className="font-display font-black uppercase text-base sm:text-lg heading-cosmic leading-tight">
+                    Enter Admin Code
+                  </h3>
+                  <p className="text-[11px] text-[#E9D5FF]/85">
+                    Tap your 8-digit passcode below
+                  </p>
+                </div>
               </div>
-              <h3 className="font-display font-black uppercase text-2xl heading-cosmic">
-                Enter Admin Code
-              </h3>
-              <p className="text-xs sm:text-sm text-[#E9D5FF]">
-                Tap your 8-digit studio passcode on the keypad below.
-              </p>
-            </div>
 
-            {/* 8 Glowing Passcode Dots */}
-            <div
-              aria-label={`Passcode digits entered: ${pinInput.length} of 8`}
-              className="flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-[#070312]/90 border border-[#00D4FF]/45 shadow-[inset_0_0_18px_rgba(0,212,255,0.16)]"
-            >
-              {Array.from({ length: 8 }).map((_, idx) => {
-                const filled = idx < pinInput.length;
-                return (
-                  <span
-                    key={idx}
-                    className={`w-4 h-4 rounded-full transition-all duration-150 ${
-                      filled
-                        ? 'bg-gradient-to-br from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] scale-110 shadow-[0_0_14px_rgba(0,255,157,0.85)]'
-                        : 'bg-white/10 border border-white/25'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-
-            {pinError && (
-              <div className="rounded-2xl bg-[#FF2E9A]/20 border border-[#FF2E9A] px-4 py-2.5 text-xs sm:text-sm text-white font-semibold">
-                {pinError}
+              {/* 8 Glowing Passcode Dots */}
+              <div
+                aria-label={`Passcode digits entered: ${pinInput.length} of 8`}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#070312]/90 border border-[#00D4FF]/45 shadow-[inset_0_0_14px_rgba(0,212,255,0.16)]"
+              >
+                {Array.from({ length: 8 }).map((_, idx) => {
+                  const filled = idx < pinInput.length;
+                  return (
+                    <span
+                      key={idx}
+                      className={`w-3.5 h-3.5 rounded-full transition-all duration-150 ${
+                        filled
+                          ? 'bg-gradient-to-br from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] scale-110 shadow-[0_0_12px_rgba(0,255,157,0.85)]'
+                          : 'bg-white/10 border border-white/25'
+                      }`}
+                    />
+                  );
+                })}
               </div>
-            )}
 
-            {/* Numeric 3x4 Keypad */}
-            <div className="grid grid-cols-3 gap-3">
-              {KEYPAD_KEYS.map((digit) => (
+              {pinError && (
+                <div className="rounded-xl bg-[#FF2E9A]/20 border border-[#FF2E9A] px-3 py-2 text-xs text-white font-semibold">
+                  {pinError}
+                </div>
+              )}
+
+              {/* Numeric 3x4 Keypad */}
+              <div className="grid grid-cols-3 gap-2">
+                {KEYPAD_KEYS.map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    disabled={verifyingPin}
+                    onClick={() => handleDigitPress(digit)}
+                    className="h-12 sm:h-[52px] rounded-xl bg-white/5 hover:bg-[#FF2E9A]/20 active:scale-95 border border-[#7B2FFF]/55 hover:border-[#00D4FF] font-display font-black text-xl text-white shadow-[0_0_12px_rgba(123,47,255,0.2)] transition-all cursor-pointer select-none"
+                  >
+                    {digit}
+                  </button>
+                ))}
+
                 <button
-                  key={digit}
                   type="button"
                   disabled={verifyingPin}
-                  onClick={() => handleDigitPress(digit)}
-                  className="h-16 rounded-2xl bg-white/5 hover:bg-[#FF2E9A]/20 active:scale-95 border border-[#7B2FFF]/55 hover:border-[#00D4FF] font-display font-black text-2xl text-white shadow-[0_0_16px_rgba(123,47,255,0.2)] transition-all cursor-pointer select-none"
+                  onClick={() => {
+                    setPinInput('');
+                    setPinError('');
+                  }}
+                  className="h-12 sm:h-[52px] rounded-xl bg-white/5 hover:bg-[#FF2E9A]/20 active:scale-95 border border-[#FF2E9A]/45 font-display font-extrabold uppercase text-xs tracking-wider text-[#FF6FB5] transition-all cursor-pointer select-none"
                 >
-                  {digit}
+                  Clear
                 </button>
-              ))}
+
+                <button
+                  type="button"
+                  disabled={verifyingPin}
+                  onClick={() => handleDigitPress('0')}
+                  className="h-12 sm:h-[52px] rounded-xl bg-white/5 hover:bg-[#00D4FF]/20 active:scale-95 border border-[#7B2FFF]/55 hover:border-[#00D4FF] font-display font-black text-xl text-white shadow-[0_0_12px_rgba(123,47,255,0.2)] transition-all cursor-pointer select-none"
+                >
+                  0
+                </button>
+
+                <button
+                  type="button"
+                  disabled={verifyingPin}
+                  onClick={() => setPinInput((prev) => prev.slice(0, -1))}
+                  aria-label="Backspace"
+                  className="h-12 sm:h-[52px] rounded-xl bg-white/5 hover:bg-[#00FF9D]/15 active:scale-95 border border-[#00D4FF]/45 flex items-center justify-center text-[#00D4FF] transition-all cursor-pointer select-none"
+                >
+                  <Delete className="w-5 h-5" />
+                </button>
+              </div>
 
               <button
                 type="button"
-                disabled={verifyingPin}
-                onClick={() => {
-                  setPinInput('');
-                  setPinError('');
-                }}
-                className="h-16 rounded-2xl bg-white/5 hover:bg-[#FF2E9A]/20 active:scale-95 border border-[#FF2E9A]/45 font-display font-extrabold uppercase text-xs tracking-wider text-[#FF6FB5] transition-all cursor-pointer select-none"
+                disabled={verifyingPin || pinInput.length === 0}
+                onClick={() => void submitPin(pinInput)}
+                className="btn-neon-primary w-full !min-h-[44px] !py-2.5 text-xs sm:text-sm disabled:opacity-50"
               >
-                Clear
-              </button>
-
-              <button
-                type="button"
-                disabled={verifyingPin}
-                onClick={() => handleDigitPress('0')}
-                className="h-16 rounded-2xl bg-white/5 hover:bg-[#00D4FF]/20 active:scale-95 border border-[#7B2FFF]/55 hover:border-[#00D4FF] font-display font-black text-2xl text-white shadow-[0_0_16px_rgba(123,47,255,0.2)] transition-all cursor-pointer select-none"
-              >
-                0
-              </button>
-
-              <button
-                type="button"
-                disabled={verifyingPin}
-                onClick={() => setPinInput((prev) => prev.slice(0, -1))}
-                aria-label="Backspace"
-                className="h-16 rounded-2xl bg-white/5 hover:bg-[#00FF9D]/15 active:scale-95 border border-[#00D4FF]/45 flex items-center justify-center text-[#00D4FF] transition-all cursor-pointer select-none"
-              >
-                <Delete className="w-6 h-6" />
+                <Lock className="w-4 h-4" />
+                {verifyingPin ? 'Checking Code...' : 'Unlock Admin Panel'}
               </button>
             </div>
-
-            <button
-              type="button"
-              disabled={verifyingPin || pinInput.length === 0}
-              onClick={() => void submitPin(pinInput)}
-              className="btn-neon-primary w-full text-sm disabled:opacity-50"
-            >
-              <Lock className="w-4 h-4" />
-              {verifyingPin ? 'Checking Code...' : 'Unlock Admin Panel'}
-            </button>
           </div>
         ) : (
           <>
@@ -2044,15 +2085,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     />
                                   </div>
 
-                                  <div className="sm:col-span-5 flex flex-wrap gap-2">
+                                  <div className="sm:col-span-5 flex flex-wrap gap-2 items-end">
+                                    <div className="w-20 space-y-1">
+                                      <label className="block text-[10px] font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                                        Stock Qty
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={99}
+                                        value={cardDraft.stockCount}
+                                        onChange={(e) => {
+                                          const qty = Math.max(
+                                            0,
+                                            Math.min(99, Number(e.target.value) || 0),
+                                          );
+                                          setCardDraft((prev) =>
+                                            prev
+                                              ? {
+                                                  ...prev,
+                                                  stockCount: qty,
+                                                  inStock: qty > 0,
+                                                }
+                                              : prev,
+                                          );
+                                        }}
+                                        className="cosmic-input text-xs py-2 px-2.5 text-center"
+                                      />
+                                    </div>
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        setCardDraft((prev) =>
-                                          prev
-                                            ? { ...prev, inStock: !prev.inStock }
-                                            : prev,
-                                        )
+                                        setCardDraft((prev) => {
+                                          if (!prev) return prev;
+                                          const nextInStock = !prev.inStock;
+                                          return {
+                                            ...prev,
+                                            inStock: nextInStock,
+                                            stockCount: nextInStock
+                                              ? Math.max(1, prev.stockCount || 1)
+                                              : 0,
+                                          };
+                                        })
                                       }
                                       className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-display font-extrabold uppercase tracking-wider border cursor-pointer transition-all ${
                                         cardDraft.inStock

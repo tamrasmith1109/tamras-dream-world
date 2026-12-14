@@ -37,9 +37,10 @@ import type {
   MessageRecord,
   OrderRecord,
   PageView,
+  PolicyModalType,
   Product,
-  ProductCategory,
   PublicAnalyticsSummary,
+  ShopCategoryFilter,
   StoreAnalytics,
   StoreSettings,
   SubscriberRecord,
@@ -74,6 +75,16 @@ const CartAndOverlays = lazy(() =>
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((m) => ({
     default: m.AdminPanel,
+  })),
+);
+const PolicyModals = lazy(() =>
+  import('./components/PolicyModals').then((m) => ({
+    default: m.PolicyModals,
+  })),
+);
+const ContactCustomModal = lazy(() =>
+  import('./components/ContactCustomModal').then((m) => ({
+    default: m.ContactCustomModal,
   })),
 );
 
@@ -195,10 +206,13 @@ function StorefrontApp() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
 
-  const [selectedCategory, setSelectedCategory] = useState<'all' | ProductCategory>(
-    'all',
-  );
+  const [selectedCategory, setSelectedCategory] =
+    useState<ShopCategoryFilter>('all');
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
+  const [activePolicy, setActivePolicy] = useState<PolicyModalType | null>(null);
+  const [contactModalTab, setContactModalTab] = useState<'contact' | 'custom'>(
+    'contact',
+  );
   const [toast, setToast] = useState('');
   const [showBackToTop, setShowBackToTop] = useState(false);
 
@@ -323,7 +337,7 @@ function StorefrontApp() {
     (
       page: PageView,
       options?: {
-        category?: 'all' | ProductCategory;
+        category?: ShopCategoryFilter;
         scrollToShop?: boolean;
         productSlug?: string;
       },
@@ -523,19 +537,6 @@ function StorefrontApp() {
     [],
   );
 
-  const handleJumpToTrendingProduct = useCallback(
-    (productId: string) => {
-      const target = products.find((p) => p.id === productId);
-      if (target) {
-        handleNavigate('product', { productSlug: getProductSlug(target) });
-        return;
-      }
-      handleNavigate('home', { category: 'all', scrollToShop: true });
-      setFocusedProductId(productId);
-    },
-    [handleNavigate, products],
-  );
-
   const notifyUser = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
@@ -593,7 +594,7 @@ function StorefrontApp() {
 
   const handleAddToCart = useCallback(
     (product: Product, qty = 1) => {
-      if (product.inStock === false) {
+      if (product.inStock === false || product.stockCount === 0) {
         notifyUser(`"${product.name}" is currently sold out.`);
         return;
       }
@@ -606,7 +607,7 @@ function StorefrontApp() {
 
   const handleBuyNowWithPayPal = useCallback(
     (product: Product, qty = 1) => {
-      if (product.inStock === false) {
+      if (product.inStock === false || product.stockCount === 0) {
         notifyUser(`"${product.name}" is currently sold out.`);
         return;
       }
@@ -616,6 +617,15 @@ function StorefrontApp() {
       setActiveModal('checkout');
     },
     [addCartLine, handleTrackProductClick, notifyUser],
+  );
+
+  const handleOpenContactModal = useCallback(
+    (tab: 'contact' | 'custom' = 'contact') => {
+      setActivePolicy(null);
+      setContactModalTab(tab);
+      setActiveModal('contact_custom');
+    },
+    [],
   );
 
   const handleAddCustomToCart = useCallback(
@@ -678,6 +688,7 @@ function StorefrontApp() {
         onOpenSearch={() => setActiveModal('search')}
         onOpenWishlist={() => setActiveModal('wishlist')}
         onOpenCart={() => setActiveModal('cart')}
+        onOpenContactModal={handleOpenContactModal}
         onOpenAdmin={() => setActiveModal('admin')}
       />
 
@@ -687,9 +698,7 @@ function StorefrontApp() {
           <>
             <HeroSection
               logoUrl={settings.logoUrl}
-              analyticsSummary={analyticsSummary}
               onNavigate={handleNavigate}
-              onSelectTrendingProduct={handleJumpToTrendingProduct}
             />
             <ShopSection
               products={products}
@@ -724,6 +733,7 @@ function StorefrontApp() {
                 onToggleWishlist={handleToggleWishlist}
                 onAddToCart={handleAddToCart}
                 onBuyNowWithPayPal={handleBuyNowWithPayPal}
+                onOpenPolicy={setActivePolicy}
                 onTrackProductClick={handleTrackProductClick}
               />
             ) : (
@@ -784,28 +794,57 @@ function StorefrontApp() {
           settings={settings}
           showHomeExtras={activePage === 'home'}
           onNavigate={handleNavigate}
+          onOpenPolicy={setActivePolicy}
+          onOpenContactModal={handleOpenContactModal}
           onOpenAdmin={() => setActiveModal('admin')}
         />
       </main>
 
       {/* Lazy-Loaded Search, Wishlist, Cart, Checkout & Thank You Overlays */}
-      {activeModal !== 'none' && activeModal !== 'admin' && (
+      {activeModal !== 'none' &&
+        activeModal !== 'admin' &&
+        activeModal !== 'contact_custom' && (
+          <Suspense fallback={null}>
+            <CartAndOverlays
+              activeModal={activeModal}
+              onClose={() => setActiveModal('none')}
+              onSetModal={setActiveModal}
+              onNavigate={handleNavigate}
+              products={products}
+              settings={settings}
+              cart={cart}
+              wishlistIds={wishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={handleAddToCart}
+              onUpdateCartQty={handleUpdateCartQty}
+              onRemoveCartItem={handleRemoveCartItem}
+              onClearCart={() => setCart([])}
+              onBuyNowWithPayPal={handleBuyNowWithPayPal}
+            />
+          </Suspense>
+        )}
+
+      {/* Interactive Contact & Custom Order Modal */}
+      {activeModal === 'contact_custom' && (
         <Suspense fallback={null}>
-          <CartAndOverlays
-            activeModal={activeModal}
-            onClose={() => setActiveModal('none')}
-            onSetModal={setActiveModal}
-            onNavigate={handleNavigate}
-            products={products}
+          <ContactCustomModal
+            isOpen={activeModal === 'contact_custom'}
+            initialTab={contactModalTab}
             settings={settings}
-            cart={cart}
-            wishlistIds={wishlistIds}
-            onToggleWishlist={handleToggleWishlist}
-            onAddToCart={handleAddToCart}
-            onUpdateCartQty={handleUpdateCartQty}
-            onRemoveCartItem={handleRemoveCartItem}
-            onClearCart={() => setCart([])}
-            onBuyNowWithPayPal={handleBuyNowWithPayPal}
+            onClose={() => setActiveModal('none')}
+            onAddCustomToCart={handleAddCustomToCart}
+          />
+        </Suspense>
+      )}
+
+      {/* Australian Compliance Policy Modals (Shipping, Returns/ACL, Privacy & Safety/Care) */}
+      {activePolicy && (
+        <Suspense fallback={null}>
+          <PolicyModals
+            activePolicy={activePolicy}
+            onSelectPolicy={setActivePolicy}
+            onClose={() => setActivePolicy(null)}
+            onOpenContact={() => handleOpenContactModal('contact')}
           />
         </Suspense>
       )}

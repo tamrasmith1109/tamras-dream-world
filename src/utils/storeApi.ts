@@ -1,8 +1,15 @@
 import {
   DEFAULT_PRODUCTS,
   DEFAULT_SETTINGS,
+  PERTH_TRUST_BANNER,
   normalizeProductPrice,
+  normalizeProductSchema,
 } from '../data/defaults';
+import {
+  fetchFirestorePublishedProducts,
+  fetchFirestoreStoreSettings,
+  syncCatalogToFirestore,
+} from '../firebase';
 import type {
   AnalyticsProductAction,
   MessageRecord,
@@ -121,12 +128,16 @@ export async function lockAdminSession(token: string): Promise<void> {
 
 function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
   const merged: StoreSettings = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  const upperAnnouncement = (merged.announcementText || '').trim().toUpperCase();
   if (
-    !merged.announcementText ||
-    merged.announcementText.trim().toUpperCase() ===
-      "✦ ENTER TAMRA'S DREAM WORLD ✦"
+    !upperAnnouncement ||
+    upperAnnouncement === "✦ ENTER TAMRA'S DREAM WORLD ✦" ||
+    upperAnnouncement === "✦ TAM'S DREAM WORLD · HANDMADE IN PERTH, WA ✦"
   ) {
-    merged.announcementText = DEFAULT_SETTINGS.announcementText;
+    merged.announcementText = PERTH_TRUST_BANNER;
+  }
+  if (!merged.freeShippingThresholdAUD || merged.freeShippingThresholdAUD <= 0) {
+    merged.freeShippingThresholdAUD = DEFAULT_SETTINGS.freeShippingThresholdAUD ?? 80;
   }
   // Refresh bundled hashed asset URLs if an older build path was cached in storage
   if (
@@ -146,57 +157,55 @@ function normalizeSettings(raw: Partial<StoreSettings> | null): StoreSettings {
   return merged;
 }
 
-const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v5_webp_sync';
-const PRICE_SYNC_MIGRATION_KEY = 'tdw_price_sync_migration_v1';
-const PAYPAL_ONLY_MIGRATION_KEY = 'tdw_paypal_only_pricing_v1';
+const CATALOG_RELEASE_KEY = 'tdw_catalog_release_v6_boutique_tiers_2026';
+const PRICE_SYNC_MIGRATION_KEY = 'tdw_price_sync_migration_v2';
+const PAYPAL_ONLY_MIGRATION_KEY = 'tdw_paypal_only_pricing_v2';
 const SYNC_CHANNEL_NAME = 'tdw_store_sync_v1';
 const SYNC_DOM_EVENT = 'tdw:store-sync';
 
 /**
  * Keeps Tam's custom photo uploads (data:image/... or https://...) and all edited
  * text/prices intact while automatically refreshing bundled Vite /assets/* URLs
- * and normalizing every product price to a consistent format so Admin & Homepage match.
+ * and keeping Neon/Firestore schema fields (title, colorTags, dimensions, priceAUD,
+ * stockCount, isCrystalGem) synchronized so Admin & Storefront always match.
  */
 function refreshStaticAssetUrls(list: Product[]): Product[] {
   const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
-  return list.map((p) => {
-    const def = defaultMap.get(p.id);
-    const rawNormalized = normalizeProductPrice(p.price || '');
-    // Fill starter price if product had blank price so PayPal checkout works immediately
-    const normalizedPrice = rawNormalized || (def ? normalizeProductPrice(def.price || '') : '');
+  return list.map((raw) => {
+    const def = defaultMap.get(raw.id);
+    const rawNormalized = normalizeProductPrice(raw.price || '');
+    const normalizedPrice =
+      rawNormalized || (def ? normalizeProductPrice(def.price || '') : '');
     if (!def) {
-      return normalizedPrice === (p.price || '')
-        ? p
-        : { ...p, price: normalizedPrice };
+      return normalizeProductSchema({
+        ...raw,
+        price: normalizedPrice || raw.price,
+      });
     }
     const isBundledAsset =
-      !p.imageUrl ||
-      p.imageUrl.startsWith('/assets/') ||
-      p.imageUrl.startsWith('/src/assets/');
-    const nextImageUrl = isBundledAsset ? def.imageUrl : p.imageUrl;
-    if (
-      nextImageUrl === p.imageUrl &&
-      normalizedPrice === (p.price || '') &&
-      p.colourTags?.length &&
-      p.imageAltText &&
-      p.dispatchTime &&
-      p.slug
-    ) {
-      return p;
-    }
-    return {
-      ...p,
-      slug: p.slug || def.slug,
-      price: normalizedPrice,
+      !raw.imageUrl ||
+      raw.imageUrl.startsWith('/assets/') ||
+      raw.imageUrl.startsWith('/src/assets/');
+    const nextImageUrl = isBundledAsset ? def.imageUrl : raw.imageUrl;
+
+    return normalizeProductSchema({
+      ...raw,
+      slug: raw.slug || def.slug,
+      price: normalizedPrice || def.price,
       imageUrl: nextImageUrl,
-      colourTags: p.colourTags?.length ? p.colourTags : def.colourTags,
-      imageAltText: p.imageAltText || def.imageAltText,
-      dispatchTime: p.dispatchTime || def.dispatchTime,
-      windowLightPhotos:
-        p.windowLightPhotos?.length ? p.windowLightPhotos : def.windowLightPhotos,
-      sunlightVideoUrl: p.sunlightVideoUrl || def.sunlightVideoUrl,
-      productNumber: p.productNumber ?? def.productNumber,
-    };
+      colourTags: raw.colourTags?.length ? raw.colourTags : def.colourTags,
+      colorTags: raw.colorTags?.length ? raw.colorTags : def.colorTags,
+      imageAltText: raw.imageAltText || def.imageAltText,
+      dispatchTime: raw.dispatchTime || def.dispatchTime,
+      windowLightPhotos: raw.windowLightPhotos?.length
+        ? raw.windowLightPhotos
+        : def.windowLightPhotos,
+      sunlightVideoUrl: raw.sunlightVideoUrl || def.sunlightVideoUrl,
+      productNumber: raw.productNumber ?? def.productNumber,
+      stockCount: raw.stockCount ?? (raw.inStock === false ? 0 : def.stockCount ?? 1),
+      isCrystalGem:
+        typeof raw.isCrystalGem === 'boolean' ? raw.isCrystalGem : def.isCrystalGem,
+    });
   });
 }
 
@@ -254,13 +263,44 @@ function mergeCatalogRelease(existing: Product[] | null): Product[] {
     alreadyMerged = false;
   }
 
-  const refreshedExisting = refreshStaticAssetUrls(existing);
-  if (alreadyMerged) return refreshedExisting;
+  if (alreadyMerged) {
+    return refreshStaticAssetUrls(existing);
+  }
 
-  const existingIds = new Set(refreshedExisting.map((p) => p.id));
-  const newOnes = DEFAULT_PRODUCTS.filter((p) => !existingIds.has(p.id));
+  // One-time v6 boutique upgrade: update the 48 built-in catalog items to the clean
+  // boutique titles, unique descriptions, tiered AU$ pricing & Neon/DB schema while
+  // preserving custom photo uploads, stock toggles, and any custom products Tamra added.
+  const defaultMap = new Map(DEFAULT_PRODUCTS.map((p) => [p.id, p]));
+  const seenIds = new Set<string>();
+
+  const upgradedExisting = existing.map((old) => {
+    seenIds.add(old.id);
+    const def = defaultMap.get(old.id);
+    if (!def) {
+      return normalizeProductSchema(old);
+    }
+    const keepCustomPhoto =
+      old.imageUrl &&
+      !old.imageUrl.startsWith('/assets/') &&
+      !old.imageUrl.startsWith('/src/assets/');
+    return normalizeProductSchema({
+      ...def,
+      imageUrl: keepCustomPhoto ? old.imageUrl : def.imageUrl,
+      windowLightPhotos: old.windowLightPhotos?.length
+        ? old.windowLightPhotos
+        : def.windowLightPhotos,
+      sunlightVideoUrl: old.sunlightVideoUrl || def.sunlightVideoUrl,
+      inStock: old.inStock,
+      stockCount: old.inStock === false ? 0 : old.stockCount ?? def.stockCount ?? 1,
+    });
+  });
+
+  const missingDefaults = DEFAULT_PRODUCTS.filter((p) => !seenIds.has(p.id));
   const merged =
-    newOnes.length > 0 ? [...newOnes, ...refreshedExisting] : refreshedExisting;
+    missingDefaults.length > 0
+      ? [...missingDefaults, ...upgradedExisting]
+      : upgradedExisting;
+
   try {
     localStorage.setItem(CATALOG_RELEASE_KEY, '1');
   } catch {
@@ -417,30 +457,29 @@ export async function loadPublicStore(): Promise<{
   const localProducts = readLocal<Product[] | null>(LS_KEYS.products, null);
   const localSettings = readLocal<StoreSettings | null>(LS_KEYS.settings, null);
 
-  const res = await fetchJsonSafe('/api/store/public');
-  if (res.ok && res.data) {
-    const serverProducts =
-      Array.isArray(res.data.products) && res.data.products.length > 0
-        ? (res.data.products as Product[])
-        : null;
-    const serverSettings =
-      res.data.settings && typeof res.data.settings === 'object'
-        ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
-        : null;
+  const [res, firestoreProducts, firestoreSettings] = await Promise.all([
+    fetchJsonSafe('/api/store/public'),
+    fetchFirestorePublishedProducts().catch(() => null),
+    fetchFirestoreStoreSettings().catch(() => null),
+  ]);
 
-    const mergedProducts = mergeCatalogRelease(serverProducts || localProducts);
-    const mergedSettings = serverSettings || normalizeSettings(localSettings);
-    const reconciled = reconcileStorePricing(mergedProducts, mergedSettings);
-    writeLocal(LS_KEYS.products, reconciled.products);
-    writeLocal(LS_KEYS.settings, reconciled.settings);
-    return reconciled;
-  }
+  const serverProducts =
+    res.ok && res.data && Array.isArray(res.data.products) && res.data.products.length > 0
+      ? (res.data.products as Product[])
+      : null;
+  const serverSettings =
+    res.ok && res.data && res.data.settings && typeof res.data.settings === 'object'
+      ? normalizeSettings(res.data.settings as Partial<StoreSettings>)
+      : null;
 
-  const mergedProducts = mergeCatalogRelease(localProducts);
-  const reconciled = reconcileStorePricing(
-    mergedProducts,
-    normalizeSettings(localSettings),
-  );
+  const chosenProducts = firestoreProducts || serverProducts || localProducts;
+  const chosenSettings =
+    (firestoreSettings ? normalizeSettings(firestoreSettings) : null) ||
+    serverSettings ||
+    normalizeSettings(localSettings);
+
+  const mergedProducts = mergeCatalogRelease(chosenProducts);
+  const reconciled = reconcileStorePricing(mergedProducts, chosenSettings);
   writeLocal(LS_KEYS.products, reconciled.products);
   writeLocal(LS_KEYS.settings, reconciled.settings);
   return reconciled;
@@ -553,18 +592,21 @@ export async function saveAdminSettings(
  * Atomically copies and syncs every Admin product (price, photo, title, description,
  * colours, size, materials, stock) and storefront pricing settings straight to the
  * Homepage, Product Details, Search, Wishlist, Cart, localStorage, open browser tabs,
- * and backend API so Admin and Storefront are always 100% identical.
+ * Firestore cloud database (when signed in), and backend API so Admin and Storefront
+ * are always 100% identical.
  */
 export async function syncAllProductsToStorefront(
   token: string,
   products: Product[],
   settings: StoreSettings,
 ): Promise<{ products: Product[]; settings: StoreSettings; serverSynced: boolean }> {
-  const normalizedProducts = refreshStaticAssetUrls(products).map((p) => ({
-    ...p,
-    price: normalizeProductPrice(p.price || ''),
-    updatedAt: p.updatedAt || new Date().toISOString(),
-  }));
+  const normalizedProducts = refreshStaticAssetUrls(products).map((p) =>
+    normalizeProductSchema({
+      ...p,
+      price: normalizeProductPrice(p.price || ''),
+      updatedAt: p.updatedAt || new Date().toISOString(),
+    }),
+  );
   const normalizedSettings = normalizeSettings(settings);
 
   writeLocal(LS_KEYS.products, normalizedProducts);
@@ -574,22 +616,25 @@ export async function syncAllProductsToStorefront(
     settings: normalizedSettings,
   });
 
-  const syncRes = await fetchJsonSafe('/api/store/admin/sync', {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({
-      products: normalizedProducts,
-      settings: normalizedSettings,
+  const [syncRes, firestoreSynced] = await Promise.all([
+    fetchJsonSafe('/api/store/admin/sync', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        products: normalizedProducts,
+        settings: normalizedSettings,
+      }),
     }),
-  });
+    syncCatalogToFirestore(normalizedProducts, normalizedSettings).catch(() => false),
+  ]);
 
   return {
     products: normalizedProducts,
     settings: normalizedSettings,
-    serverSynced: Boolean(syncRes.ok),
+    serverSynced: Boolean(syncRes.ok || firestoreSynced),
   };
 }
 

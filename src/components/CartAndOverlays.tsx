@@ -16,6 +16,7 @@ import {
   Lock,
   RefreshCw,
   AlertCircle,
+  Truck,
 } from 'lucide-react';
 import {
   fetchPayPalConfig,
@@ -25,6 +26,7 @@ import {
 import {
   categoryLabel,
   formatProductPrice,
+  FREE_SHIPPING_THRESHOLD_AUD,
   getCustomOrderPrice,
 } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
@@ -35,13 +37,12 @@ import {
 } from './PayPalCheckoutButtons';
 import type {
   ActiveModal,
-  AnalyticsProductAction,
   CartItem,
   OrderItemRecord,
   PageView,
   PayPalConfigResponse,
   Product,
-  ProductCategory,
+  ShopCategoryFilter,
   StoreSettings,
 } from '../types';
 
@@ -78,7 +79,7 @@ interface CartAndOverlaysProps {
   onNavigate: (
     page: PageView,
     opts?: {
-      category?: 'all' | ProductCategory;
+      category?: ShopCategoryFilter;
       scrollToShop?: boolean;
       productSlug?: string;
     },
@@ -180,7 +181,13 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
   // Lock background scroll & close modals on Escape
   useEffect(() => {
-    if (activeModal === 'none' || activeModal === 'admin') return;
+    if (
+      activeModal === 'none' ||
+      activeModal === 'admin' ||
+      activeModal === 'contact_custom'
+    ) {
+      return;
+    }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -193,7 +200,13 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     };
   }, [activeModal, onClose]);
 
-  if (activeModal === 'none' || activeModal === 'admin') return null;
+  if (
+    activeModal === 'none' ||
+    activeModal === 'admin' ||
+    activeModal === 'contact_custom'
+  ) {
+    return null;
+  }
 
   // Calculate exact PayPal order total for every catalogue & custom cart item
   const resolveItemNumericPrice = (item: CartItem): number => {
@@ -227,6 +240,18 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   };
 
   const totalInfo = computeCartTotal();
+  const freeShippingThreshold =
+    settings.freeShippingThresholdAUD || FREE_SHIPPING_THRESHOLD_AUD;
+  const amountToFreeShipping = Math.max(
+    0,
+    freeShippingThreshold - totalInfo.numeric,
+  );
+  const qualifiesForFreeShipping =
+    totalInfo.numeric >= freeShippingThreshold && cart.length > 0;
+  const freeShippingProgressPct = Math.min(
+    100,
+    Math.round((totalInfo.numeric / freeShippingThreshold) * 100),
+  );
   const checkoutCurrencyCode = resolveCheckoutCurrencyCode(
     settings.currencySymbol || 'AU$',
     paypalConfig?.currencyCode || 'AUD',
@@ -737,6 +762,36 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             </button>
           </div>
 
+          {/* Tracked Australia-Wide Free Shipping Progress Banner (Free over AU$80) */}
+          {cart.length > 0 && (
+            <div className="px-5 py-3 bg-[#0E0628] border-b border-white/10 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <Truck className="w-4 h-4 text-[#00FF9D] shrink-0" />
+                {qualifiesForFreeShipping ? (
+                  <span className="text-[#00FF9D]">
+                    Unlocked: FREE Tracked Australia-Wide Shipping from Perth, WA!
+                  </span>
+                ) : (
+                  <span className="text-[#E9D5FF]">
+                    Add{' '}
+                    <strong className="text-[#FFD166] tabular-nums">
+                      {settings.currencySymbol || 'AU$'}
+                      {amountToFreeShipping.toFixed(2)}
+                    </strong>{' '}
+                    more for{' '}
+                    <strong className="text-[#00FF9D]">FREE tracked AU shipping</strong>
+                  </span>
+                )}
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#FF2E9A] via-[#00D4FF] to-[#00FF9D] transition-all duration-300"
+                  style={{ width: `${freeShippingProgressPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {cart.length === 0 ? (
               <div className="text-center py-14 space-y-4">
@@ -849,13 +904,29 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
           {cart.length > 0 && (
             <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-[#070312]/95 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
-                  Estimated Total
-                </span>
-                <span className="font-display font-black text-lg text-[#00FF9D] tabular-nums">
-                  {totalInfo.label}
-                </span>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-[#E9D5FF]/85">
+                  <span>Tracked AU Shipping (Perth, WA)</span>
+                  <span
+                    className={
+                      qualifiesForFreeShipping
+                        ? 'font-bold text-[#00FF9D]'
+                        : 'text-[#7CF2C0]'
+                    }
+                  >
+                    {qualifiesForFreeShipping
+                      ? 'FREE (Over AU$80)'
+                      : 'Free over AU$80'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                    Subtotal ({cart.reduce((a, b) => a + b.quantity, 0)} items)
+                  </span>
+                  <span className="font-display font-black text-lg text-[#00FF9D] tabular-nums">
+                    {totalInfo.label}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -1230,6 +1301,15 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </div>
 
               <div className="space-y-3.5 pt-3 border-t border-white/10">
+                <div className="flex items-center justify-between text-xs text-[#7CF2C0]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-[#00FF9D]" />
+                    Perth, WA Tracked Dispatch (1–3 Days)
+                  </span>
+                  <span className="font-bold text-[#00FF9D]">
+                    {qualifiesForFreeShipping ? 'FREE AU Ship' : 'Free $80+'}
+                  </span>
+                </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
                     Order Total ({checkoutCurrencyCode})

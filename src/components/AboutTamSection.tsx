@@ -10,13 +10,13 @@ import {
   Gem,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import type { PageView, ProductCategory, StoreSettings } from '../types';
+import type { PageView, ShopCategoryFilter, StoreSettings } from '../types';
 
 interface AboutTamSectionProps {
   settings: StoreSettings;
   onNavigate: (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => void;
 }
 

@@ -11,13 +11,13 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { sendTamEmailNotification, submitCustomerMessage } from '../utils/storeApi';
-import type { PageView, ProductCategory, StoreSettings } from '../types';
+import type { PageView, ShopCategoryFilter, StoreSettings } from '../types';
 
 interface ContactSectionProps {
   settings: StoreSettings;
   onNavigate: (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => void;
 }
 

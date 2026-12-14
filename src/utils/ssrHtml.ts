@@ -24,17 +24,20 @@ export interface SsrProduct {
   sunlightVideoUrl: string;
   price: string;
   inStock: boolean;
+  stockCount: number;
 }
 
 export const DEFAULT_SSR_SETTINGS: StoreSettings = {
   tamEmail: '',
   domain: 'tamsdreamworld.com',
-  announcementText: "✦ TAM'S DREAM WORLD · HANDMADE IN PERTH, WA ✦",
+  announcementText:
+    'Handmade in Perth, WA • 1–3 Business Day Dispatch • Tracked Australia-Wide Shipping (Free over AU$80)',
   aboutStory: '',
   aboutPhotoUrl: '',
   logoUrl: '',
   enableRealPrices: true,
   currencySymbol: 'AU$',
+  freeShippingThresholdAUD: 80,
 };
 
 export function escapeHtml(raw: unknown): string {
@@ -145,6 +148,12 @@ export function buildSsrProducts(
       sunlightVideoUrl: sanitizeMediaUrl(item.sunlightVideoUrl, 'video'),
       price: String(item.price ?? rawMatch?.price ?? '49.00').trim(),
       inStock: item.inStock !== false,
+      stockCount:
+        typeof item.stockCount === 'number' && Number.isFinite(item.stockCount)
+          ? Math.max(0, Math.floor(item.stockCount))
+          : item.inStock === false
+            ? 0
+            : (rawMatch?.stockCount ?? 1),
     };
   });
 }
@@ -242,15 +251,19 @@ export function renderPreRenderedHomeHtml(
   const cardsHtml = products
     .map((p) => {
       const priceLabel = formatAudDisplay(p.price, settings);
+      const stockLabel =
+        p.inStock && p.stockCount > 0
+          ? `Handmade — ${p.stockCount} Available`
+          : 'Sold Out';
       return `<article style="border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:14px;background:#100626;">
         <a href="/product/${escapeHtml(p.slug)}" style="color:#ffffff;text-decoration:none;display:block;">
           <img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.imageAltText)}" loading="lazy" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;" />
           <h3 style="margin:10px 0 4px;font-size:16px;font-weight:800;">${escapeHtml(p.name)}</h3>
         </a>
-        <p style="margin:0 0 4px;color:#FFD166;font-weight:800;">${escapeHtml(priceLabel)} AUD</p>
+        <p style="margin:0 0 4px;color:#FFD166;font-weight:800;">${escapeHtml(priceLabel)} AUD · <span style="color:#00FF9D;font-size:12px;">${escapeHtml(stockLabel)}</span></p>
         <p style="margin:0 0 4px;font-size:13px;color:#7CF2C0;">${escapeHtml(ssrCategoryLabel(p.category))} · ${escapeHtml(p.size)}</p>
         <p style="margin:0 0 6px;font-size:13px;color:#E9D5FF;">${escapeHtml(p.details)}</p>
-        <p style="margin:0;font-size:12px;color:#00D4FF;">Materials: ${escapeHtml(p.materials)}</p>
+        <p style="margin:0;font-size:12px;color:#00D4FF;">Handmade in Perth, WA • 1–3 Business Day Dispatch</p>
       </article>`;
     })
     .join('\n');
@@ -373,16 +386,18 @@ export function renderPreRenderedProductHtml(
           ${videoMarkup}
         </div>
         <div>
-          <p style="color:#00FF9D;font-weight:700;text-transform:uppercase;margin:0 0 6px;">${escapeHtml(ssrCategoryLabel(product.category))} · Handmade in Perth, WA</p>
+          <p style="color:#00FF9D;font-weight:700;text-transform:uppercase;margin:0 0 6px;">${escapeHtml(ssrCategoryLabel(product.category))} · ${product.inStock && product.stockCount > 0 ? `Handmade — ${product.stockCount} Available` : 'Sold Out'}</p>
           <h1 style="font-size:28px;font-weight:900;margin:0 0 10px;">${escapeHtml(product.name)}</h1>
-          <p style="font-size:26px;font-weight:900;color:#FFD166;margin:0 0 12px;">${escapeHtml(priceLabel)} AUD</p>
+          <p style="font-size:26px;font-weight:900;color:#FFD166;margin:0 0 10px;">${escapeHtml(priceLabel)} AUD</p>
+          <p style="margin:0 0 10px;font-size:13px;color:#7CF2C0;">Handmade in Perth, WA • 1–3 Business Day Dispatch • Tracked Australia-Wide Shipping (Free over AU$80)</p>
           <p style="margin:0 0 8px;"><strong>Dispatch &amp; Shipping:</strong> ${escapeHtml(product.dispatchTime)}</p>
           <p style="margin:0 0 8px;"><strong>Dimensions:</strong> ${escapeHtml(product.size)}</p>
           <p style="margin:0 0 8px;"><strong>Materials:</strong> ${escapeHtml(product.materials)}</p>
           <p style="margin:0 0 12px;"><strong>Colours:</strong> ${escapeHtml(product.colours)}</p>
           <p style="line-height:1.55;color:#E9D5FF;margin:0 0 14px;">${escapeHtml(product.details)}</p>
           ${product.whatsIncluded ? `<p style="margin:0 0 8px;"><strong>What's Included:</strong> ${escapeHtml(product.whatsIncluded)}</p>` : ''}
-          ${product.care ? `<p style="margin:0 0 16px;"><strong>Care:</strong> ${escapeHtml(product.care)}</p>` : ''}
+          ${product.care ? `<p style="margin:0 0 12px;"><strong>Care:</strong> ${escapeHtml(product.care)}</p>` : ''}
+          <p style="font-size:12px;color:#FFD166;margin:0 0 16px;"><strong>Safety &amp; Nursery Notice:</strong> Decorative wall/window hanging only — not a toy. Contains small beads and cords; hang securely out of reach of babies and young children.</p>
           <p style="margin:0 0 12px;"><a href="/" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#FFC439;color:#003087;font-weight:800;text-decoration:none;">Buy Now with PayPal · ${escapeHtml(priceLabel)}</a></p>
           <p><a href="/custom" style="color:#7CF2C0;">Or order a custom piece made in your colours (From AU$45)</a></p>
         </div>

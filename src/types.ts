@@ -1,13 +1,28 @@
 export type ProductCategory = 'sun_catcher' | 'dream_catcher' | 'custom';
 
+export type ShopCategoryFilter =
+  | 'all'
+  | 'dream_catcher'
+  | 'sun_catcher'
+  | 'crystal_gem'
+  | 'custom';
+
+export type PolicyModalType = 'shipping' | 'returns' | 'privacy' | 'safety';
+
 export interface Product {
   id: string;
   slug?: string;
   productNumber?: number;
+  /** Clean boutique display title (Neon/DB aligned; mirrors name) */
+  title?: string;
   name: string;
   category: ProductCategory;
   colours: string;
   colourTags?: string[];
+  /** Normalized colour tags (Neon/DB aligned; mirrors colourTags) */
+  colorTags?: string[];
+  /** Exact dimensions (Neon/DB aligned; mirrors size) */
+  dimensions?: string;
   size: string;
   materials: string;
   details: string;
@@ -18,7 +33,13 @@ export interface Product {
   imageAltText?: string;
   windowLightPhotos?: string[];
   sunlightVideoUrl?: string;
-  price: string; // Empty string => "Price Coming Soon"
+  /** Numeric AUD price (Neon/DB aligned; mirrors price) */
+  priceAUD?: number;
+  price: string; // Formatted AUD string e.g. "49.00"
+  /** Available handmade quantity (default 1, 0 when sold out) */
+  stockCount?: number;
+  /** True for genuine K9 crystal, amethyst, rose quartz & crystal prism pieces */
+  isCrystalGem?: boolean;
   featured: boolean;
   inStock: boolean;
   createdAt?: unknown;
@@ -49,7 +70,7 @@ export interface CartItem {
   imageUrl: string;
   colours: string;
   size: string;
-  price: string; // Blank unless real prices enabled & set
+  price: string;
   quantity: number;
   isCustom: boolean;
   customSpec?: CustomSpec;
@@ -64,6 +85,7 @@ export interface StoreSettings {
   logoUrl: string;
   enableRealPrices: boolean;
   currencySymbol: string;
+  freeShippingThresholdAUD?: number;
   updatedAt?: unknown;
 }
 
@@ -146,9 +168,9 @@ export type ActiveModal =
   | 'cart'
   | 'checkout'
   | 'thank_you'
+  | 'contact_custom'
   | 'admin';
 
-// Cloudflare live DNS lookup types (used in Admin -> Domain & Cloudflare tab)
 export interface DnsLookupResult {
   domain: string;
   rootDomain: string;
@@ -229,4 +251,3 @@ export interface PublicAnalyticsSummary {
   }>;
   updatedAt: string;
 }
-

@@ -77,6 +77,14 @@ export const DREAMCATCHER_PRODUCTS: Product[] = CATALOG_RAW_PRODUCTS.filter(
   (item) => item.id.startsWith('DC-'),
 ).map(({ imageAsset, ...rest }) => ({
   ...rest,
+  title: rest.title || rest.name,
+  dimensions: rest.dimensions || rest.size,
+  colorTags: rest.colorTags || rest.colourTags || [],
+  priceAUD:
+    typeof rest.priceAUD === 'number'
+      ? rest.priceAUD
+      : Number(rest.price) || 47,
+  stockCount: rest.stockCount ?? (rest.inStock === false ? 0 : 1),
   slug: getProductSlug(rest),
   imageUrl: DC_IMAGE_MAP[imageAsset] || '',
 }));

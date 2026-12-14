@@ -16,14 +16,14 @@ import type {
   CustomPieceType,
   CustomSpec,
   PageView,
-  ProductCategory,
+  ShopCategoryFilter,
 } from '../types';
 
 interface CustomOrderSectionProps {
   onAddCustomToCart: (spec: CustomSpec, openCheckoutImmediately: boolean) => void;
   onNavigate: (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => void;
 }
 

@@ -10,13 +10,19 @@ import {
   Palette,
   Play,
   Ruler,
+  ShieldAlert,
   ShieldCheck,
-  ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Sun,
+  Truck,
   Wand2,
 } from 'lucide-react';
-import { categoryLabel, formatProductPrice } from '../data/defaults';
+import {
+  categoryLabel,
+  formatProductPrice,
+  PERTH_TRUST_BANNER,
+} from '../data/defaults';
 import {
   DEFAULT_PERTH_DISPATCH_TEXT,
   getProductSlug,
@@ -26,9 +32,10 @@ import type {
   AnalyticsProductAction,
   CartItem,
   PageView,
+  PolicyModalType,
   Product,
-  ProductCategory,
   PublicAnalyticsSummary,
+  ShopCategoryFilter,
   StoreSettings,
 } from '../types';
 
@@ -42,7 +49,7 @@ interface ProductPageSectionProps {
   onNavigate: (
     page: PageView,
     opts?: {
-      category?: 'all' | ProductCategory;
+      category?: ShopCategoryFilter;
       scrollToShop?: boolean;
       productSlug?: string;
     },
@@ -50,6 +57,7 @@ interface ProductPageSectionProps {
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product, qty?: number) => void;
   onBuyNowWithPayPal: (product: Product, qty?: number) => void;
+  onOpenPolicy?: (policy: PolicyModalType) => void;
   onTrackProductClick?: (product: Product, action: AnalyticsProductAction) => void;
 }
 
@@ -68,6 +76,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
   onToggleWishlist,
   onAddToCart,
   onBuyNowWithPayPal,
+  onOpenPolicy,
   onTrackProductClick,
 }) => {
   const [selectedMediaId, setSelectedMediaId] = useState<string>('photo-0');
@@ -117,7 +126,13 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
     mediaSlots.find((s) => s.id === selectedMediaId) || mediaSlots[0] || null;
 
   const priceInfo = formatProductPrice(product.price, settings);
-  const outOfStock = product.inStock === false;
+  const stockCount =
+    typeof product.stockCount === 'number'
+      ? product.stockCount
+      : product.inStock === false
+        ? 0
+        : 1;
+  const outOfStock = product.inStock === false || stockCount <= 0;
   const isSaved = wishlistIds.includes(product.id);
   const inCartQty = cart
     .filter((item) => !item.isCustom && item.productId === product.id)
@@ -145,7 +160,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
             onClick={() =>
               onNavigate('home', { category: 'all', scrollToShop: true })
             }
-            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-[#00D4FF]/45 hover:border-[#FF2E9A] text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF] hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 text-[#00D4FF]" />
             Back to Gallery
@@ -180,12 +195,12 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
             </button>
             <span aria-hidden="true">/</span>
             <span className="text-[#FFD166] font-bold truncate max-w-[200px] sm:max-w-xs">
-              {product.name.split('—')[0].trim()}
+              {product.name}
             </span>
           </nav>
         </div>
 
-        {/* Main Mobile-First TikTok Product Showcase */}
+        {/* Main Mobile-First Product Showcase */}
         <article className="cosmic-panel rounded-[28px] overflow-hidden border-[#00D4FF]/45 shadow-[0_0_50px_rgba(0,212,255,0.16)]">
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Media Column: Window-Light Photos + Looping Sunlight Video Clip Slot */}
@@ -244,14 +259,18 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   </div>
                 )}
 
-                {outOfStock && (
-                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#FF2E9A] text-white text-xs font-display font-black uppercase tracking-wider">
-                    Sold Out
-                  </span>
-                )}
+                <span
+                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-display font-black uppercase tracking-wider border backdrop-blur-md ${
+                    outOfStock
+                      ? 'bg-[#FF2E9A] border-white/40 text-white'
+                      : 'bg-[#070312]/85 border-[#00FF9D]/60 text-[#00FF9D]'
+                  }`}
+                >
+                  {outOfStock ? 'Sold Out' : `Handmade — ${stockCount} Available`}
+                </span>
               </div>
 
-              {/* Media Switcher Strip (Window Light Photos + Sunlight Video Clip) */}
+              {/* Media Switcher Strip */}
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                 {mediaSlots.map((slot) => {
                   const isActive = activeSlot?.id === slot.id;
@@ -285,7 +304,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
               </div>
             </div>
 
-            {/* Right / Top Mobile Info & Single Clear Primary Buy CTA */}
+            {/* Right Info Column */}
             <div className="lg:col-span-6 p-5 sm:p-7 lg:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -294,7 +313,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-xs text-[#7CF2C0] font-semibold">
                     <MapPin className="w-3.5 h-3.5 shrink-0" />
-                    Handmade in Perth, WA
+                    Handmade by Tamra in Perth, WA
                   </span>
                 </div>
 
@@ -305,7 +324,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   {product.name}
                 </h1>
 
-                {/* Price + Perth Dispatch Time Right Near Top */}
+                {/* Price + Stock Status */}
                 <div className="flex flex-wrap items-baseline justify-between gap-3 pt-1">
                   <div className="flex items-baseline gap-3">
                     <span className="font-display font-black text-3xl sm:text-4xl text-[#FFD166] tabular-nums">
@@ -317,18 +336,26 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   </div>
                   {totalPieceClicks > 0 && (
                     <span className="text-xs font-mono text-[#E9D5FF]/75 tabular-nums">
-                      {totalPieceClicks.toLocaleString()} clicks
+                      {totalPieceClicks.toLocaleString()} views
                     </span>
                   )}
                 </div>
 
-                {/* Top Quick-Scan Box: Exact Dimensions, Materials, and Perth Shipping Times */}
+                {/* Perth Shipping & Trust Block */}
+                <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/40 px-4 py-3 flex items-start gap-2.5">
+                  <Truck className="w-4 h-4 text-[#00FF9D] shrink-0 mt-0.5" />
+                  <p className="text-xs sm:text-sm font-semibold text-[#E9D5FF] leading-snug">
+                    {PERTH_TRUST_BANNER}
+                  </p>
+                </div>
+
+                {/* Top Quick-Scan Specs */}
                 <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/35 p-4 space-y-3 text-sm">
                   <div className="flex items-start gap-2.5">
                     <Clock className="w-4 h-4 text-[#00FF9D] shrink-0 mt-0.5" />
                     <div>
                       <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#00FF9D] block">
-                        Dispatch &amp; Shipping From Perth, WA
+                        Dispatch From Perth, WA
                       </span>
                       <span className="text-white">{dispatchCopy}</span>
                     </div>
@@ -340,7 +367,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                       <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] block">
                         Exact Dimensions
                       </span>
-                      <span className="text-white">{product.size}</span>
+                      <span className="text-white">{product.dimensions || product.size}</span>
                     </div>
                   </div>
 
@@ -365,7 +392,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   </div>
                 </div>
 
-                {/* ONE Clear Primary Buy Button Without Clutter */}
+                {/* Clear Primary Buy CTA + Secondary Actions */}
                 <div className="space-y-2.5 pt-1">
                   {outOfStock ? (
                     <button
@@ -394,18 +421,17 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                     </button>
                   )}
 
-                  {/* Quiet Secondary Links (Low Visual Weight so Primary CTA Dominates) */}
                   <div className="flex items-center justify-between gap-3 px-1 pt-0.5 text-xs">
                     {!outOfStock ? (
                       <button
                         type="button"
                         onClick={() => onAddToCart(product, 1)}
-                        className="inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-white py-1.5 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-white py-2 cursor-pointer"
                       >
-                        <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                        <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                         {inCartQty > 0
-                          ? `In Bag (${inCartQty}) · Add Another`
-                          : 'Add to Shopping Bag'}
+                          ? `In Cart (${inCartQty}) · Add Another`
+                          : 'Add to Cart'}
                       </button>
                     ) : (
                       <span className="text-[#E9D5FF]/70">
@@ -419,7 +445,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                       aria-label={
                         isSaved ? 'Remove from favourites' : 'Save to favourites'
                       }
-                      className={`inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wider py-1.5 cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wider py-2 cursor-pointer ${
                         isSaved
                           ? 'text-[#FF6FB5]'
                           : 'text-[#E9D5FF]/80 hover:text-[#FF6FB5]'
@@ -434,7 +460,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                 </div>
               </div>
 
-              {/* Lower Details: Maker Story / What's Included / Care */}
+              {/* Lower Details: Description, Included, Care & Decorative Safety Notice */}
               <div className="space-y-4 pt-4 border-t border-white/10 text-sm">
                 <p className="text-[#E9D5FF] leading-relaxed">{product.details}</p>
 
@@ -465,6 +491,25 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                     )}
                   </div>
                 )}
+
+                {/* Australian Safety & Nursery Compliance Callout */}
+                <div className="rounded-xl bg-[#FFD166]/10 border border-[#FFD166]/35 p-3 flex items-start gap-2.5 text-xs text-[#E9D5FF]/90">
+                  <ShieldAlert className="w-4 h-4 text-[#FFD166] shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong className="text-[#FFD166]">Safety Notice:</strong> Decorative wall
+                    or window hanging only — not a toy. Contains small beads and cords; hang
+                    securely out of reach of babies and young children.{' '}
+                    {onOpenPolicy && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPolicy('safety')}
+                        className="text-[#00D4FF] underline underline-offset-2 hover:text-white cursor-pointer"
+                      >
+                        Full Safety &amp; Care Notice
+                      </button>
+                    )}
+                  </p>
+                </div>
 
                 <button
                   type="button"

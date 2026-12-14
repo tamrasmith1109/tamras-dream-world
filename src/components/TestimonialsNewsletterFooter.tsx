@@ -2,30 +2,47 @@ import React, { useState } from 'react';
 import {
   Star,
   Sparkles,
-  Mail,
+  MessageSquareHeart,
   CheckCircle2,
-  Heart,
   Lock,
   Wand2,
+  Truck,
+  RotateCcw,
+  FileText,
+  ShieldAlert,
 } from 'lucide-react';
 import { submitSubscriber } from '../utils/storeApi';
-import { TESTIMONIALS } from '../data/defaults';
+import { PERTH_TRUST_BANNER, TESTIMONIALS } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
-import type { PageView, ProductCategory, StoreSettings } from '../types';
+import type {
+  PageView,
+  PolicyModalType,
+  ShopCategoryFilter,
+  StoreSettings,
+} from '../types';
 
 interface TestimonialsNewsletterFooterProps {
   settings: StoreSettings;
   showHomeExtras?: boolean;
   onNavigate: (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => void;
+  onOpenPolicy: (policy: PolicyModalType) => void;
+  onOpenContactModal: (tab?: 'contact' | 'custom') => void;
   onOpenAdmin: () => void;
 }
 
 export const TestimonialsNewsletterFooter: React.FC<
   TestimonialsNewsletterFooterProps
-> = ({ settings, showHomeExtras = true, onNavigate, onOpenAdmin }) => {
+> = ({
+  settings,
+  showHomeExtras = true,
+  onNavigate,
+  onOpenPolicy,
+  onOpenContactModal,
+  onOpenAdmin,
+}) => {
   const [subEmail, setSubEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [subMessage, setSubMessage] = useState('');
@@ -53,19 +70,17 @@ export const TestimonialsNewsletterFooter: React.FC<
     }
   };
 
-  const tamEmail = settings.tamEmail?.trim() || '';
-
   return (
     <>
       {showHomeExtras && (
         <>
-          {/* Testimonials — 3 Glowing Cosmic Cards with Stars */}
+          {/* Customer Reviews & Testimonials */}
           <section className="relative py-14 sm:py-20 px-4 sm:px-6 lg:px-8">
             <div className="max-w-7xl mx-auto">
               <div className="text-center max-w-2xl mx-auto space-y-3 mb-10">
                 <span className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#FFD166]">
                   <Sparkles className="w-3.5 h-3.5 text-[#FF2E9A]" />
-                  Dreamer Love
+                  Verified Australian Customer Reviews
                 </span>
                 <h2 className="font-display font-black uppercase text-3xl sm:text-5xl heading-cosmic">
                   WHAT DREAMERS ARE SAYING
@@ -127,7 +142,7 @@ export const TestimonialsNewsletterFooter: React.FC<
               <div className="rounded-[30px] bg-[#0B0420]/95 px-6 py-10 sm:p-12 text-center space-y-5">
                 <div className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#7CF2C0]">
                   <Sparkles className="w-3.5 h-3.5 text-[#FFD166]" />
-                  VIP Drops &amp; New Pieces
+                  VIP Drops &amp; One-of-a-Kind Releases
                 </div>
 
                 <h2 className="font-display font-black uppercase text-3xl sm:text-5xl heading-cosmic">
@@ -135,8 +150,8 @@ export const TestimonialsNewsletterFooter: React.FC<
                 </h2>
 
                 <p className="text-[#E9D5FF] text-sm sm:text-base max-w-xl mx-auto">
-                  Be the first to see brand-new handmade sun catchers, limited neon dream
-                  catchers, and custom order slots before they sell out.
+                  Hear first when Tamra finishes new K9 crystal suncatchers, triple-hoop
+                  dreamcatchers, and custom order spots in Perth.
                 </p>
 
                 <form
@@ -174,12 +189,20 @@ export const TestimonialsNewsletterFooter: React.FC<
         </>
       )}
 
-      {/* Footer — Always Available Across Every Page */}
+      {/* Footer — Full Navigation, Australian Compliance Policies & Interactive Contact */}
       <footer className="relative mt-10 border-t border-[#FF2E9A]/35 bg-[#05020E]/95">
         <div className="h-[3px] w-full bg-neon-tri" />
+
+        {/* Perth Shipping & Trust Bar */}
+        <div className="bg-[#0B0420] border-b border-white/10 py-3 px-4 text-center">
+          <p className="text-xs sm:text-sm font-display font-bold tracking-wide text-[#7CF2C0]">
+            {PERTH_TRUST_BANNER}
+          </p>
+        </div>
+
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
-            {/* Brand + Small Logo */}
+            {/* Column 1: Brand + PayPal Trust */}
             <div className="space-y-4">
               <button
                 type="button"
@@ -197,9 +220,8 @@ export const TestimonialsNewsletterFooter: React.FC<
                 </div>
               </button>
               <p className="text-sm text-[#E9D5FF]/85 leading-relaxed">
-                Handmade crystal sun catchers, dream catchers, and macrame wall hangings
-                by Tamra in Perth, Western Australia. Ready pieces post in 1–3 business
-                days; custom orders take 5–10 business days.
+                Handmade dreamcatchers, K9 crystal suncatchers, and macrame wall hangings
+                crafted by Tamra in Perth, Western Australia.
               </p>
               <div className="inline-flex items-center gap-2 rounded-xl bg-white/5 border border-[#00D4FF]/40 px-3 py-2">
                 <span className="px-2 py-0.5 rounded bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
@@ -211,10 +233,10 @@ export const TestimonialsNewsletterFooter: React.FC<
               </div>
             </div>
 
-            {/* Shop Links */}
+            {/* Column 2: Shop Links */}
             <div className="space-y-3">
               <h4 className="font-display font-extrabold uppercase tracking-wider text-sm text-[#00D4FF]">
-                Shop
+                Shop Collection
               </h4>
               <ul className="space-y-2.5 text-sm text-[#E9D5FF]">
                 <li>
@@ -225,7 +247,18 @@ export const TestimonialsNewsletterFooter: React.FC<
                     }
                     className="hover:text-[#FF6FB5] transition-colors cursor-pointer"
                   >
-                    All Creations
+                    All Products
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate('home', { category: 'dream_catcher', scrollToShop: true })
+                    }
+                    className="hover:text-[#00FF9D] transition-colors cursor-pointer"
+                  >
+                    Dream Catchers
                   </button>
                 </li>
                 <li>
@@ -243,31 +276,13 @@ export const TestimonialsNewsletterFooter: React.FC<
                   <button
                     type="button"
                     onClick={() =>
-                      onNavigate('home', { category: 'dream_catcher', scrollToShop: true })
+                      onNavigate('home', { category: 'crystal_gem', scrollToShop: true })
                     }
-                    className="hover:text-[#00FF9D] transition-colors cursor-pointer"
+                    className="hover:text-[#C084FC] transition-colors cursor-pointer"
                   >
-                    Dream Catchers
+                    Crystal &amp; Gem Pieces
                   </button>
                 </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('custom')}
-                    className="hover:text-[#FFD166] transition-colors cursor-pointer"
-                  >
-                    Custom Dream &amp; Sun Catchers
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            {/* Help & Studio Pages */}
-            <div className="space-y-3">
-              <h4 className="font-display font-extrabold uppercase tracking-wider text-sm text-[#FF6FB5]">
-                Studio Pages
-              </h4>
-              <ul className="space-y-2.5 text-sm text-[#E9D5FF]">
                 <li>
                   <button
                     type="button"
@@ -277,94 +292,92 @@ export const TestimonialsNewsletterFooter: React.FC<
                     About Tamra
                   </button>
                 </li>
+              </ul>
+            </div>
+
+            {/* Column 3: Policies & Australian Compliance */}
+            <div className="space-y-3">
+              <h4 className="font-display font-extrabold uppercase tracking-wider text-sm text-[#FF6FB5]">
+                Policies &amp; Care
+              </h4>
+              <ul className="space-y-2.5 text-sm text-[#E9D5FF]">
                 <li>
                   <button
                     type="button"
-                    onClick={() => onNavigate('custom')}
-                    className="hover:text-[#00FF9D] transition-colors cursor-pointer"
+                    onClick={() => onOpenPolicy('shipping')}
+                    className="inline-flex items-center gap-2 hover:text-[#00FF9D] transition-colors cursor-pointer text-left"
                   >
-                    Custom Orders Builder
+                    <Truck className="w-3.5 h-3.5 text-[#00FF9D] shrink-0" />
+                    Shipping &amp; Delivery Info
                   </button>
                 </li>
                 <li>
                   <button
                     type="button"
-                    onClick={() => onNavigate('contact')}
-                    className="hover:text-[#00D4FF] transition-colors cursor-pointer"
+                    onClick={() => onOpenPolicy('returns')}
+                    className="inline-flex items-center gap-2 hover:text-[#00D4FF] transition-colors cursor-pointer text-left"
                   >
-                    Email Tam Directly
+                    <RotateCcw className="w-3.5 h-3.5 text-[#00D4FF] shrink-0" />
+                    Returns &amp; Refunds Policy (ACL)
                   </button>
                 </li>
                 <li>
                   <button
                     type="button"
-                    onClick={onOpenAdmin}
-                    className="inline-flex items-center gap-1.5 text-[#FFD166]/85 hover:text-[#FFD166] transition-colors cursor-pointer"
+                    onClick={() => onOpenPolicy('privacy')}
+                    className="inline-flex items-center gap-2 hover:text-[#FF6FB5] transition-colors cursor-pointer text-left"
                   >
-                    <Lock className="w-3.5 h-3.5" />
-                    Admin Panel
+                    <FileText className="w-3.5 h-3.5 text-[#FF6FB5] shrink-0" />
+                    Privacy Policy &amp; Terms of Service
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onOpenPolicy('safety')}
+                    className="inline-flex items-center gap-2 hover:text-[#FFD166] transition-colors cursor-pointer text-left"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 text-[#FFD166] shrink-0" />
+                    Safety &amp; Care Notice
                   </button>
                 </li>
               </ul>
             </div>
 
-            {/* Direct Tam Email & Quick Links */}
+            {/* Column 4: Interactive Custom Order & Contact Form Triggers */}
             <div className="space-y-4">
               <h4 className="font-display font-extrabold uppercase tracking-wider text-sm text-[#00FF9D]">
-                Connect With Tam
+                Custom Orders &amp; Contact
               </h4>
-              <div className="space-y-2.5 text-sm text-[#E9D5FF]">
-                <div className="flex items-start gap-2.5">
-                  <Mail className="w-4 h-4 text-[#FF6FB5] shrink-0 mt-1" />
-                  <div>
-                    <span className="block text-[11px] uppercase tracking-wider text-[#E9D5FF]/65">
-                      Email Tam Directly
-                    </span>
-                    {tamEmail ? (
-                      <a
-                        href={`mailto:${tamEmail}`}
-                        className="text-[#00D4FF] hover:text-[#00FF9D] font-semibold break-all transition-colors"
-                      >
-                        {tamEmail}
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('contact')}
-                        className="text-[#FFD166] hover:underline text-left cursor-pointer"
-                      >
-                        Send Tam a direct studio message
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('contact')}
-                    aria-label="Email Tam Directly"
-                    className="icon-btn-neon w-10 h-10"
-                  >
-                    <Mail className="w-4 h-4 text-[#00D4FF]" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('custom')}
-                    aria-label="Custom Dream Catchers and Sun Catchers"
-                    className="icon-btn-neon w-10 h-10"
-                  >
-                    <Wand2 className="w-4 h-4 text-[#FF6FB5]" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('about')}
-                    aria-label="About Tamra"
-                    className="icon-btn-neon w-10 h-10"
-                  >
-                    <Heart className="w-4 h-4 text-[#00FF9D]" />
-                  </button>
-                </div>
+              <p className="text-xs sm:text-sm text-[#E9D5FF]/85 leading-relaxed">
+                Want custom colours or have a question about a piece? Message Tamra directly
+                from our studio form.
+              </p>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenContactModal('contact')}
+                  className="btn-neon-blue w-full !min-h-[44px] text-xs"
+                >
+                  <MessageSquareHeart className="w-4 h-4 shrink-0" />
+                  Contact &amp; Message Tamra
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenContactModal('custom')}
+                  className="btn-neon-outline w-full !min-h-[44px] text-xs border-[#FF6FB5]/65 text-[#FF6FB5]"
+                >
+                  <Wand2 className="w-4 h-4 shrink-0" />
+                  Quick Custom Order Request
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="inline-flex items-center gap-1.5 pt-1 text-xs text-[#FFD166]/80 hover:text-[#FFD166] transition-colors cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Tam&apos;s Admin Panel
+                </button>
               </div>
             </div>
           </div>
@@ -374,8 +387,8 @@ export const TestimonialsNewsletterFooter: React.FC<
               &copy; {new Date().getFullYear()} Tam&apos;s Dream World (
               {settings.domain || 'tamsdreamworld.com'}). All rights reserved.
             </p>
-            <p className="text-[#7CF2C0]">
-              Handmade by Tamra · Dispatches from Perth, WA · Ships Worldwide
+            <p className="text-[#7CF2C0] text-center sm:text-right">
+              Decorative wall &amp; window hangings only — not toys. Handmade in Perth, WA.
             </p>
           </div>
         </div>

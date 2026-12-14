@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Search,
   Heart,
-  ShoppingBag,
+  ShoppingCart,
   Menu,
   X,
   Lock,
@@ -11,28 +11,31 @@ import {
   Moon,
   Wand2,
   UserRound,
-  Mail,
+  MessageSquareHeart,
   Sparkles,
   ChevronRight,
+  Gem,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import type { PageView, ProductCategory } from '../types';
+import { PERTH_TRUST_BANNER } from '../data/defaults';
+import type { PageView, ShopCategoryFilter } from '../types';
 
 interface NavbarProps {
   announcementText: string;
   logoUrl?: string;
   activePage: PageView;
-  selectedCategory: 'all' | ProductCategory;
+  selectedCategory: ShopCategoryFilter;
   cartCount: number;
   wishlistCount: number;
   unreadAdminCount: number;
   onNavigate: (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => void;
   onOpenSearch: () => void;
   onOpenWishlist: () => void;
   onOpenCart: () => void;
+  onOpenContactModal: (tab?: 'contact' | 'custom') => void;
   onOpenAdmin: () => void;
 }
 
@@ -48,12 +51,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSearch,
   onOpenWishlist,
   onOpenCart,
+  onOpenContactModal,
   onOpenAdmin,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
-  // Close slide-out drawer on Escape key and lock background scroll while open
   useEffect(() => {
     if (!drawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -70,7 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const go = (
     page: PageView,
-    opts?: { category?: 'all' | ProductCategory; scrollToShop?: boolean },
+    opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
   ) => {
     setDrawerOpen(false);
     onNavigate(page, opts);
@@ -79,16 +82,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40">
-        {/* 1. Slim Dismissible Announcement Bar (respects mobile sticky height budget) */}
+        {/* 1. Perth Shipping & Trust Announcement Bar */}
         {!bannerDismissed && (
-          <div className="relative bg-neon-tri text-[#070312] font-display font-black text-[10px] sm:text-xs tracking-[0.15em] uppercase text-center py-1 px-9 shadow-[0_2px_14px_rgba(255,46,154,0.35)]">
+          <div className="relative bg-neon-tri text-[#070312] font-display font-extrabold text-[10px] sm:text-xs tracking-[0.08em] text-center py-1.5 px-9 shadow-[0_2px_14px_rgba(255,46,154,0.35)]">
             <span className="block truncate">
-              {announcementText || "✦ ENTER TAM'S DREAM WORLD ✦"}
+              {announcementText || PERTH_TRUST_BANNER}
             </span>
             <button
               type="button"
               onClick={() => setBannerDismissed(true)}
-              aria-label="Dismiss announcement"
+              aria-label="Dismiss shipping announcement"
               className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[#070312]/80 hover:bg-black/15 hover:text-[#070312] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -96,7 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
 
-        {/* 2. Sticky Navbar — Clean 3-Zone Responsive Bar */}
+        {/* 2. Sticky Responsive 3-Zone Navigation Bar */}
         <nav
           aria-label="Primary navigation"
           className="bg-[#070312]/94 backdrop-blur-xl border-b border-[#FF2E9A]/35 shadow-[0_6px_26px_rgba(0,0,0,0.65)]"
@@ -125,14 +128,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="hidden lg:flex items-center gap-5 xl:gap-7 text-xs xl:text-sm font-display font-bold uppercase tracking-wider">
               <button
                 type="button"
-                onClick={() => go('home', { category: 'all' })}
+                onClick={() => go('home', { category: 'all', scrollToShop: true })}
                 className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
                   activePage === 'home' && selectedCategory === 'all'
                     ? 'text-[#00D4FF] border-[#00D4FF]'
                     : 'text-[#E9D5FF] border-transparent hover:text-[#00D4FF]'
                 }`}
               >
-                Shop
+                All Products
               </button>
               <button
                 type="button"
@@ -182,20 +185,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 About Tamra
               </button>
-              <button
-                type="button"
-                onClick={() => go('contact')}
-                className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
-                  activePage === 'contact'
-                    ? 'text-[#7CF2C0] border-[#7CF2C0]'
-                    : 'text-[#E9D5FF] border-transparent hover:text-[#7CF2C0]'
-                }`}
-              >
-                Email Tam
-              </button>
             </div>
 
-            {/* Zone 3: Right Utility Icons + Always-Available Hamburger Menu */}
+            {/* Zone 3: Utility Icons + Live Shopping Cart Badge + Hamburger Drawer */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
@@ -212,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onOpenWishlist}
                 aria-label="View saved favourites"
                 title="Saved favourites"
-                className="icon-btn-neon !w-10 !h-10 sm:!w-11 sm:!h-11"
+                className="icon-btn-neon !w-10 !h-10 sm:!w-11 sm:!h-11 hidden sm:inline-flex"
               >
                 <Heart className="w-4 h-4 sm:w-5 sm:h-5 text-[#FF6FB5]" />
                 {wishlistCount > 0 && (
@@ -225,16 +217,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onOpenCart}
-                aria-label={`Open shopping cart${cartCount > 0 ? ` (${cartCount} items)` : ''}`}
-                title="Shopping cart"
-                className="icon-btn-neon !w-10 !h-10 sm:!w-11 sm:!h-11"
+                aria-label={`Open shopping cart (${cartCount} items)`}
+                title="Shopping Cart"
+                className="icon-btn-neon !w-11 !h-11 border-[#00FF9D]/70"
               >
-                <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 text-[#00FF9D]" />
-                {cartCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-[#00FF9D] text-[#070312] text-[10px] font-black tabular-nums flex items-center justify-center shadow-[0_0_12px_rgba(0,255,157,0.9)]">
-                    {cartCount}
-                  </span>
-                )}
+                <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-[#00FF9D]" />
+                <span
+                  aria-live="polite"
+                  className={`absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-black tabular-nums flex items-center justify-center transition-all ${
+                    cartCount > 0
+                      ? 'bg-[#00FF9D] text-[#070312] shadow-[0_0_12px_rgba(0,255,157,0.9)]'
+                      : 'bg-[#1D1140] border border-[#00FF9D]/60 text-[#7CF2C0]'
+                  }`}
+                >
+                  {cartCount}
+                </span>
               </button>
 
               <button
@@ -252,7 +249,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </button>
 
-              {/* Hamburger Slide-Out Menu Button (Always Accessible on Mobile & Desktop) */}
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -270,7 +266,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
       </header>
 
-      {/* Slide-Out Hamburger Drawer (Full-Height Side Panel) */}
+      {/* Slide-Out Mobile & Quick Navigation Drawer */}
       <div
         id="slideout-nav-drawer"
         role="dialog"
@@ -282,19 +278,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             : 'opacity-0 pointer-events-none'
         }`}
       >
-        {/* Dark Backdrop */}
         <div
           className="absolute inset-0 bg-[#04010C]/82 backdrop-blur-sm"
           onClick={() => setDrawerOpen(false)}
         />
 
-        {/* Slide-Out Panel */}
         <aside
           className={`absolute top-0 right-0 h-full w-[min(90vw,380px)] bg-[#09031A] border-l border-[#00D4FF]/45 shadow-[-16px_0_50px_rgba(0,0,0,0.75)] flex flex-col transition-transform duration-200 ease-out ${
             drawerOpen ? 'translate-x-0' : 'translate-x-full'
           }`}
         >
-          {/* Drawer Header */}
           <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <BrandLogo logoUrl={logoUrl} size="nav" className="!w-11 !h-11" />
@@ -303,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Tam&apos;s Dream World
                 </p>
                 <p className="text-[11px] uppercase tracking-widest text-[#7CF2C0] font-semibold">
-                  Menu &amp; Pages
+                  Handmade in Perth, WA
                 </p>
               </div>
             </div>
@@ -317,78 +310,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
-          {/* Drawer Navigation Content */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
-            {/* Section 1: Dedicated Studio Pages */}
-            <div className="space-y-2.5">
-              <p className="px-2 text-[11px] font-display font-extrabold uppercase tracking-[0.18em] text-[#FFD166]">
-                Studio Pages
-              </p>
-
-              <button
-                type="button"
-                onClick={() => go('about')}
-                className={`w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                  activePage === 'about'
-                    ? 'bg-[#FFD166]/20 border-[#FFD166] text-white shadow-[0_0_18px_rgba(255,209,102,0.28)]'
-                    : 'bg-white/5 border-white/10 text-[#FFD166] hover:border-[#FFD166]/70 hover:bg-white/10'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <UserRound className="w-5 h-5 shrink-0" />
-                  <span className="font-display font-extrabold uppercase text-sm tracking-wide">
-                    About Tamra
-                  </span>
-                </span>
-                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => go('custom')}
-                className={`w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                  activePage === 'custom'
-                    ? 'bg-[#FF2E9A]/25 border-[#FF2E9A] text-white shadow-[0_0_20px_rgba(255,46,154,0.32)]'
-                    : 'bg-white/5 border-white/10 text-[#FF6FB5] hover:border-[#FF2E9A]/70 hover:bg-white/10'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Wand2 className="w-5 h-5 shrink-0" />
-                  <span className="font-display font-extrabold uppercase text-sm tracking-wide leading-snug">
-                    Custom Dream Catchers &amp; Sun Catchers
-                  </span>
-                </span>
-                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => go('contact')}
-                className={`w-full min-h-[52px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                  activePage === 'contact'
-                    ? 'bg-[#00FF9D]/20 border-[#00FF9D] text-white shadow-[0_0_18px_rgba(0,255,157,0.28)]'
-                    : 'bg-white/5 border-white/10 text-[#7CF2C0] hover:border-[#00FF9D]/70 hover:bg-white/10'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Mail className="w-5 h-5 shrink-0" />
-                  <span className="font-display font-extrabold uppercase text-sm tracking-wide">
-                    Email Tam Directly
-                  </span>
-                </span>
-                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
-              </button>
-            </div>
-
-            {/* Section 2: Shop & Browse */}
+            {/* Shop Categories */}
             <div className="space-y-2">
               <p className="px-2 text-[11px] font-display font-extrabold uppercase tracking-[0.18em] text-[#00D4FF]">
-                Shop Gallery
+                Shop Collection
               </p>
 
               <button
                 type="button"
-                onClick={() => go('home', { category: 'all' })}
+                onClick={() => go('home', { category: 'all', scrollToShop: true })}
                 className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
                   activePage === 'home' && selectedCategory === 'all'
                     ? 'bg-[#00D4FF]/20 border-[#00D4FF] text-white'
@@ -398,7 +329,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="flex items-center gap-3">
                   <Home className="w-4 h-4 text-[#00D4FF]" />
                   <span className="font-display font-bold uppercase text-sm tracking-wide">
-                    Home &amp; All Creations
+                    All Products
                   </span>
                 </span>
                 <ChevronRight className="w-4 h-4 opacity-70" />
@@ -443,9 +374,89 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
                 <ChevronRight className="w-4 h-4 opacity-70" />
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  go('home', { category: 'crystal_gem', scrollToShop: true })
+                }
+                className={`w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  activePage === 'home' && selectedCategory === 'crystal_gem'
+                    ? 'bg-[#A855F7]/25 border-[#A855F7] text-white'
+                    : 'bg-white/5 border-white/10 text-[#E9D5FF] hover:border-[#A855F7]/60 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Gem className="w-4 h-4 text-[#C084FC]" />
+                  <span className="font-display font-bold uppercase text-sm tracking-wide">
+                    Crystal &amp; Gem Pieces
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-70" />
+              </button>
             </div>
 
-            {/* Section 3: Quick Shopping Actions */}
+            {/* Custom Orders, About & Message Tamra */}
+            <div className="space-y-2.5">
+              <p className="px-2 text-[11px] font-display font-extrabold uppercase tracking-[0.18em] text-[#FFD166]">
+                Studio &amp; Custom
+              </p>
+
+              <button
+                type="button"
+                onClick={() => go('custom')}
+                className={`w-full min-h-[50px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  activePage === 'custom'
+                    ? 'bg-[#FF2E9A]/25 border-[#FF2E9A] text-white'
+                    : 'bg-white/5 border-white/10 text-[#FF6FB5] hover:border-[#FF2E9A]/70 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Wand2 className="w-5 h-5 shrink-0" />
+                  <span className="font-display font-extrabold uppercase text-sm tracking-wide">
+                    Custom Orders
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => go('about')}
+                className={`w-full min-h-[50px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  activePage === 'about'
+                    ? 'bg-[#FFD166]/20 border-[#FFD166] text-white'
+                    : 'bg-white/5 border-white/10 text-[#FFD166] hover:border-[#FFD166]/70 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <UserRound className="w-5 h-5 shrink-0" />
+                  <span className="font-display font-extrabold uppercase text-sm tracking-wide">
+                    About Tamra
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  onOpenContactModal('contact');
+                }}
+                className="w-full min-h-[50px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border bg-white/5 border-white/10 text-[#7CF2C0] hover:border-[#00FF9D]/70 hover:bg-white/10 text-left transition-all cursor-pointer"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <MessageSquareHeart className="w-5 h-5 shrink-0" />
+                  <span className="font-display font-extrabold uppercase text-sm tracking-wide">
+                    Message &amp; Custom Inquiry
+                  </span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-75" />
+              </button>
+            </div>
+
+            {/* Quick Shopping Actions */}
             <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-white/10">
               <button
                 type="button"
@@ -466,13 +477,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }}
                 className="min-h-[46px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-white/5 border border-[#00FF9D]/40 text-xs font-display font-bold uppercase text-[#00FF9D] hover:bg-[#00FF9D]/15 cursor-pointer"
               >
-                <ShoppingBag className="w-4 h-4" />
+                <ShoppingCart className="w-4 h-4" />
                 Cart ({cartCount})
               </button>
             </div>
           </div>
 
-          {/* Drawer Footer: Admin Panel Button */}
           <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-[#070312]">
             <button
               type="button"

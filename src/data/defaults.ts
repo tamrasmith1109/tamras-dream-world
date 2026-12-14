@@ -19,16 +19,22 @@ import { getProductSlug } from '../utils/productSlug';
 import type { Product, StoreSettings } from '../types';
 
 export const DEFAULT_LOGO_URL = logoImg;
+export const FREE_SHIPPING_THRESHOLD_AUD = 80;
+export const STANDARD_AU_SHIPPING_AUD = 9.95;
+
+export const PERTH_TRUST_BANNER =
+  'Handmade in Perth, WA • 1–3 Business Day Dispatch • Tracked Australia-Wide Shipping (Free over AU$80)';
 
 export const DEFAULT_SETTINGS: StoreSettings = {
   tamEmail: '',
   domain: 'tamsdreamworld.com',
-  announcementText: "✦ TAM'S DREAM WORLD · HANDMADE IN PERTH, WA ✦",
+  announcementText: PERTH_TRUST_BANNER,
   aboutStory: '',
   aboutPhotoUrl: '',
   logoUrl: '',
   enableRealPrices: true,
   currencySymbol: 'AU$',
+  freeShippingThresholdAUD: FREE_SHIPPING_THRESHOLD_AUD,
 };
 
 export function getCustomOrderPrice(size?: string): string {
@@ -60,6 +66,14 @@ const FEATURED_PRODUCTS: Product[] = CATALOG_RAW_PRODUCTS.filter(
   (item) => !item.id.startsWith('DC-'),
 ).map(({ imageAsset, ...rest }) => ({
   ...rest,
+  title: rest.title || rest.name,
+  dimensions: rest.dimensions || rest.size,
+  colorTags: rest.colorTags || rest.colourTags || [],
+  priceAUD:
+    typeof rest.priceAUD === 'number'
+      ? rest.priceAUD
+      : Number(rest.price) || 39,
+  stockCount: rest.stockCount ?? (rest.inStock === false ? 0 : 1),
   slug: getProductSlug(rest),
   imageUrl: FEATURED_IMAGE_MAP[imageAsset] || '',
 }));
@@ -74,28 +88,28 @@ export const TESTIMONIALS = [
   {
     id: 't1',
     name: 'Chloe M.',
-    location: 'Auckland, NZ',
-    piece: 'Cosmic Crescent Sun Catcher',
+    location: 'Fremantle, WA',
+    piece: 'Cosmic Crescent K9 Crystal Suncatcher',
     quote:
-      'The second morning sunlight hit my bedroom window the whole wall filled with bright rainbows. Even prettier in person and wrapped up safely from Perth!',
+      'The second morning sunlight hit my bedroom window the whole wall filled with crisp rainbows. Arrived in two days from Perth wrapped so safely!',
     accent: 'pink' as const,
   },
   {
     id: 't2',
     name: 'Jasmine R.',
-    location: 'Melbourne, AU',
-    piece: 'Custom Neon Dream Catcher',
+    location: 'Melbourne, VIC',
+    piece: 'Custom Blush & Gold Dreamcatcher',
     quote:
-      'I picked my exact bedroom colours on the custom order page and Tamra made the loveliest pink, blue, and gold piece I have ever owned.',
+      'I picked my exact bedroom colours through the custom order form and Tamra crafted the loveliest rose, cream, and gold piece I have ever owned.',
     accent: 'blue' as const,
   },
   {
     id: 't3',
     name: 'Tayla K.',
     location: 'Perth, WA',
-    piece: 'Emerald Starlight Piece',
+    piece: 'Emerald Starlight Amethyst Dreamcatcher',
     quote:
-      'Ordered one for my best friend’s birthday and quickly came back for another for my own room. You can see the care in every knot and bead.',
+      'Ordered one for my best friend’s birthday and came straight back for the Galaxy Crown for my own lounge. You can see the care in every knot and crystal.',
     accent: 'green' as const,
   },
 ];
@@ -118,6 +132,48 @@ export function normalizeProductPrice(raw: string): string {
   return trimmed.slice(0, 40);
 }
 
+export function normalizeProductSchema(p: Product): Product {
+  const cleanName = (p.name || p.title || 'Handmade Piece').trim();
+  const cleanSize = (p.size || p.dimensions || '').trim();
+  const cleanPriceStr = normalizeProductPrice(
+    p.price || (typeof p.priceAUD === 'number' ? String(p.priceAUD) : ''),
+  );
+  const priceNum = Number(cleanPriceStr.replace(/[^0-9.]/g, ''));
+  const resolvedPriceAUD =
+    Number.isFinite(priceNum) && priceNum > 0
+      ? Number(priceNum.toFixed(2))
+      : typeof p.priceAUD === 'number' && p.priceAUD > 0
+        ? Number(p.priceAUD.toFixed(2))
+        : 45;
+  const stockCount =
+    typeof p.stockCount === 'number' && Number.isFinite(p.stockCount)
+      ? Math.max(0, Math.floor(p.stockCount))
+      : p.inStock === false
+        ? 0
+        : 1;
+  const tags =
+    p.colorTags && p.colorTags.length > 0
+      ? p.colorTags
+      : p.colourTags && p.colourTags.length > 0
+        ? p.colourTags
+        : [];
+
+  return {
+    ...p,
+    title: cleanName,
+    name: cleanName,
+    dimensions: cleanSize,
+    size: cleanSize,
+    colorTags: tags,
+    colourTags: p.colourTags && p.colourTags.length > 0 ? p.colourTags : tags,
+    price: cleanPriceStr || resolvedPriceAUD.toFixed(2),
+    priceAUD: resolvedPriceAUD,
+    stockCount,
+    inStock: stockCount > 0 && p.inStock !== false,
+    slug: p.slug || getProductSlug({ id: p.id, name: cleanName }),
+  };
+}
+
 export function formatProductPrice(
   price: string,
   settings: StoreSettings,
@@ -138,7 +194,7 @@ export function formatProductPrice(
 }
 
 export function categoryLabel(category: Product['category']): string {
-  if (category === 'sun_catcher') return 'Crystal Sun Catcher';
-  if (category === 'dream_catcher') return 'Dream Catcher / Macrame';
+  if (category === 'sun_catcher') return 'Sun Catcher';
+  if (category === 'dream_catcher') return 'Dream Catcher';
   return 'Custom Order';
 }

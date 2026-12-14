@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A handmade dreamcatcher, sun catcher, or crystal wall hanging crafted by Tamra in Perth, WA, structured cleanly with Neon/SQL-compatible fields.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable product identifier (e.g. DC-01, cosmic-crescent-suncatcher)",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe product slug",
+          "minLength": 2,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Clean boutique display title",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name kept synchronized with title",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Storefront category",
+          "enum": ["dream_catcher", "sun_catcher", "custom"]
+        },
+        "colours": {
+          "type": "string",
+          "description": "Human-readable colour palette",
+          "maxLength": 240
+        },
+        "colorTags": {
+          "type": "array",
+          "description": "Normalized colour filter tags (max 10 tags)"
+        },
+        "materials": {
+          "type": "string",
+          "description": "Materials used to handcraft the piece",
+          "maxLength": 600
+        },
+        "dimensions": {
+          "type": "string",
+          "description": "Exact hoop/drop dimensions",
+          "maxLength": 240
+        },
+        "size": {
+          "type": "string",
+          "description": "Dimensions mirror for storefront compatibility",
+          "maxLength": 240
+        },
+        "details": {
+          "type": "string",
+          "description": "Unique piece description highlighting shape, palette, and room vibe",
+          "maxLength": 1600
+        },
+        "priceAUD": {
+          "type": "number",
+          "description": "Numeric price in Australian Dollars (AUD)"
+        },
+        "price": {
+          "type": "string",
+          "description": "Formatted AUD decimal string (e.g. 49.00)",
+          "maxLength": 24
+        },
+        "stockCount": {
+          "type": "number",
+          "description": "Available handmade stock count (default 1)"
+        },
+        "inStock": {
+          "type": "boolean",
+          "description": "Whether the piece is currently available"
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the piece appears in featured listings"
+        },
+        "isCrystalGem": {
+          "type": "boolean",
+          "description": "Whether the piece uses genuine K9 crystal, amethyst, rose quartz, or gem accents"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Product photo URL or bundled /assets/*.webp path",
+          "maxLength": 500
+        },
+        "imageAltText": {
+          "type": "string",
+          "description": "Accessible alt text for SEO",
+          "maxLength": 300
+        },
+        "dispatchTime": {
+          "type": "string",
+          "description": "Dispatch timeframe from Perth, WA",
+          "maxLength": 160
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Public visibility flag for storefront queries"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when product was last updated"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "name",
+        "category",
+        "materials",
+        "dimensions",
+        "priceAUD",
+        "stockCount",
+        "imageUrl",
+        "isPublished",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public storefront display settings for Tam's Dream World",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "aboutStory": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "aboutPhotoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "enableRealPrices": {
+          "type": "boolean"
+        },
+        "currencySymbol": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "freeShippingThresholdAUD": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "domain",
+        "announcementText",
+        "enableRealPrices",
+        "currencySymbol",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order record with isolated PII readable only by the owning customer or verified admin",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "totalAUD": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "contacted", "in_progress", "shipped", "completed", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "customerEmail",
+        "deliveryAddress",
+        "totalAUD",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized store administrator document keyed by Firebase UID",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Published handmade product catalog readable by shoppers and writable by verified store admins"
+    },
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Public storefront configuration (single document 'main')"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer order records isolated by userId and admin RBAC"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry keyed by Firebase Auth UID"
+    }
+  }
+}
