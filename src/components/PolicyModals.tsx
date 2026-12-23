@@ -122,7 +122,9 @@ export const PolicyModals: React.FC<PolicyModalsProps> = ({
                     Handcrafted &amp; Dispatched From Perth, Western Australia
                   </p>
                   <p className="text-white text-sm mt-1">
-                    Free tracked Australia-wide shipping on all orders over{' '}
+                    Flat-rate tracked Australia-wide shipping:{' '}
+                    <strong className="text-[#FFD166]">AU$9.95</strong> on orders under AU$80,
+                    and <strong className="text-[#00FF9D]">FREE</strong> on all orders over{' '}
                     <strong className="text-[#FFD166]">AU$80.00</strong>.
                   </p>
                 </div>
@@ -149,15 +151,17 @@ export const PolicyModals: React.FC<PolicyModalsProps> = ({
 
               <div className="space-y-3">
                 <h3 className="font-display font-extrabold uppercase text-sm text-[#00D4FF]">
-                  Australia-Wide &amp; International Delivery
+                  Australia-Wide Tracked Delivery
                 </h3>
                 <ul className="space-y-2 list-disc pl-5">
                   <li>
-                    <strong className="text-white">Orders over AU$80:</strong> FREE tracked
-                    Australia Post parcel delivery anywhere in Australia.
+                    <strong className="text-white">Orders AU$80.00 &amp; over:</strong>{' '}
+                    <strong className="text-[#00FF9D]">FREE</strong> tracked Australia Post
+                    parcel delivery anywhere in Australia.
                   </li>
                   <li>
-                    <strong className="text-white">Orders under AU$80:</strong> Standard tracked
+                    <strong className="text-white">Orders under AU$80.00:</strong>{' '}
+                    <strong className="text-[#FFD166]">AU$9.95 flat-rate</strong> tracked
                     Australia Post parcel delivery (estimated 2–4 business days within WA; 4–8
                     business days interstate to NSW, VIC, QLD, SA, TAS, ACT &amp; NT).
                   </li>
@@ -167,9 +171,10 @@ export const PolicyModals: React.FC<PolicyModalsProps> = ({
                     cushioned box so feathers, hoops, and K9 crystal prisms arrive safely.
                   </li>
                   <li>
-                    <strong className="text-white">International Orders:</strong> Tracked
-                    Australia Post International shipping is available to New Zealand, UK, USA,
-                    Canada, and worldwide.
+                    <strong className="text-white">Shipping Outside Australia?</strong> Online
+                    checkout covers Australia-wide delivery. If you are in New Zealand or
+                    overseas, please message Tamra first for a custom tracked Australia Post
+                    International quote.
                   </li>
                 </ul>
               </div>
@@ -235,8 +240,11 @@ export const PolicyModals: React.FC<PolicyModalsProps> = ({
                 </h3>
                 <p>
                   Tam&apos;s Dream World (<strong className="text-white">tamsdreamworld.com</strong>,
-                  operated in Perth, Western Australia) respects your privacy in line with the{' '}
-                  <em>Privacy Act 1988 (Cth)</em> and Australian Privacy Principles.
+                  an independent Australian handmade studio operated by Tamra in Perth, Western
+                  Australia — contact:{' '}
+                  <strong className="text-[#00D4FF]">hello@tamsdreamworld.com</strong>) respects
+                  your privacy in line with the <em>Privacy Act 1988 (Cth)</em> and Australian
+                  Privacy Principles.
                 </p>
                 <ul className="space-y-2 list-disc pl-5">
                   <li>

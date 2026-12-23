@@ -24,10 +24,12 @@ import {
   submitOrder,
 } from '../utils/storeApi';
 import {
+  calculateAuShipping,
   categoryLabel,
   formatProductPrice,
   FREE_SHIPPING_THRESHOLD_AUD,
   getCustomOrderPrice,
+  STANDARD_AU_SHIPPING_AUD,
 } from '../data/defaults';
 import { BrandLogo } from './BrandLogo';
 import { getProductSlug } from '../utils/productSlug';
@@ -242,6 +244,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   };
 
   const totalInfo = computeCartTotal();
+  const sym = settings.currencySymbol || 'AU$';
   const freeShippingThreshold =
     settings.freeShippingThresholdAUD || FREE_SHIPPING_THRESHOLD_AUD;
   const amountToFreeShipping = Math.max(
@@ -250,14 +253,34 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
   );
   const qualifiesForFreeShipping =
     totalInfo.numeric >= freeShippingThreshold && cart.length > 0;
+  const shippingCostAUD =
+    cart.length > 0
+      ? calculateAuShipping(totalInfo.numeric, freeShippingThreshold)
+      : 0;
+  const grandTotalNumeric = totalInfo.numeric + shippingCostAUD;
+  const grandTotalLabel = `${sym}${grandTotalNumeric.toFixed(2)}`;
+  const shippingLabel =
+    shippingCostAUD === 0 ? 'FREE' : `${sym}${shippingCostAUD.toFixed(2)}`;
   const freeShippingProgressPct = Math.min(
     100,
     Math.round((totalInfo.numeric / freeShippingThreshold) * 100),
   );
   const checkoutCurrencyCode = resolveCheckoutCurrencyCode(
-    settings.currencySymbol || 'AU$',
+    sym,
     paypalConfig?.currencyCode || 'AUD',
   );
+
+  const getCartItemMaxStock = (item: CartItem): number => {
+    if (item.isCustom) return 5;
+    const prod = item.productId
+      ? products.find((p) => p.id === item.productId)
+      : undefined;
+    if (!prod) return 1;
+    if (prod.inStock === false) return 0;
+    return typeof prod.stockCount === 'number' && Number.isFinite(prod.stockCount)
+      ? Math.max(1, Math.floor(prod.stockCount))
+      : 1;
+  };
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim());
   const isDeliveryReady =
@@ -288,7 +311,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
     }
     if (!customerEmail.trim() || !isEmailValid) {
       setCheckoutError(
-        'Please enter a valid email address so Tam can send your PayPal receipt.',
+        'Please enter a valid email address so Tamra can send your PayPal receipt.',
       );
       focusField('checkout-email');
       return false;
@@ -324,7 +347,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
 
     const paidTotalDisplay = result.amount
       ? `${result.currencyCode} ${result.amount} (Paid via PayPal)`
-      : `${totalInfo.label} (Paid via PayPal)`;
+      : `${grandTotalLabel} (Paid via PayPal)`;
 
     // Save to local & backend orders (idempotent by paypalOrderId on backend)
     await submitOrder({
@@ -764,7 +787,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
             </button>
           </div>
 
-          {/* Tracked Australia-Wide Free Shipping Progress Banner (Free over AU$80) */}
+          {/* Tracked Australia-Wide Shipping Progress Banner (AU$9.95 flat, Free over AU$80) */}
           {cart.length > 0 && (
             <div className="px-5 py-3 bg-[#0E0628] border-b border-white/10 space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold">
@@ -775,13 +798,12 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   </span>
                 ) : (
                   <span className="text-[#E9D5FF]">
-                    Add{' '}
+                    Flat <strong className="text-[#FFD166]">{sym}{STANDARD_AU_SHIPPING_AUD.toFixed(2)}</strong> AU shipping · Add{' '}
                     <strong className="text-[#FFD166] tabular-nums">
-                      {settings.currencySymbol || 'AU$'}
+                      {sym}
                       {amountToFreeShipping.toFixed(2)}
                     </strong>{' '}
-                    more for{' '}
-                    <strong className="text-[#00FF9D]">FREE tracked AU shipping</strong>
+                    for <strong className="text-[#00FF9D]">FREE shipping</strong>
                   </span>
                 )}
               </div>
@@ -815,10 +837,11 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </div>
             ) : (
               cart.map((item) => {
-                const itemPriceLabel = `${settings.currencySymbol || 'AU$'}${resolveItemNumericPrice(item).toFixed(2)}`;
-                const pInfo = item.isCustom
-                  ? { label: `${itemPriceLabel} (Custom Creation)`, isComingSoon: false }
-                  : { label: itemPriceLabel, isComingSoon: false };
+                const unitNumeric = resolveItemNumericPrice(item);
+                const lineNumeric = unitNumeric * item.quantity;
+                const linePriceLabel = `${sym}${lineNumeric.toFixed(2)}`;
+                const maxStock = getCartItemMaxStock(item);
+                const atMaxStock = item.quantity >= maxStock;
 
                 return (
                   <div
@@ -845,9 +868,20 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                         <p className="text-xs text-[#00D4FF] truncate">
                           {item.colours} • {item.size}
                         </p>
-                        <p className="text-xs font-extrabold text-[#00FF9D]">
-                          {pInfo.label}
-                        </p>
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <p className="text-sm font-extrabold text-[#00FF9D] tabular-nums">
+                            {linePriceLabel}
+                          </p>
+                          {item.quantity > 1 && (
+                            <span className="text-[11px] text-[#E9D5FF]/75 tabular-nums">
+                              ({item.quantity} × {sym}
+                              {unitNumeric.toFixed(2)})
+                            </span>
+                          )}
+                          {item.isCustom && (
+                            <span className="text-[11px] text-[#FFD166]">Custom Creation</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -866,27 +900,50 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="flex items-center gap-1.5 rounded-full bg-white/5 border border-white/15 p-1">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateCartQty(item.cartItemId, -1)}
-                          aria-label="Decrease quantity"
-                          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
-                        >
-                          <Minus className="w-4 h-4" />
-                        </button>
-                        <span className="w-7 text-center text-sm font-black text-white tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateCartQty(item.cartItemId, 1)}
-                          aria-label="Increase quantity"
-                          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                        </button>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 rounded-full bg-white/5 border border-white/15 p-1">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateCartQty(item.cartItemId, -1)}
+                            aria-label="Decrease quantity"
+                            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                          >
+                            <Minus className="w-4 h-4" />
+                          </button>
+                          <span className="w-7 text-center text-sm font-black text-white tabular-nums">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={atMaxStock}
+                            onClick={() => onUpdateCartQty(item.cartItemId, 1)}
+                            aria-label={
+                              atMaxStock
+                                ? `Maximum available stock (${maxStock}) reached`
+                                : 'Increase quantity'
+                            }
+                            title={
+                              atMaxStock
+                                ? `Only ${maxStock} handmade piece available`
+                                : 'Increase quantity'
+                            }
+                            className={`w-9 h-9 rounded-full flex items-center justify-center text-white transition-opacity ${
+                              atMaxStock
+                                ? 'opacity-30 cursor-not-allowed'
+                                : 'hover:bg-white/10 cursor-pointer'
+                            }`}
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+                        {!item.isCustom && atMaxStock && (
+                          <span className="text-[11px] font-semibold text-[#FFD166]">
+                            {maxStock === 1
+                              ? '1 of 1 handmade'
+                              : `Max (${maxStock} avail)`}
+                          </span>
+                        )}
                       </div>
 
                       <button
@@ -907,26 +964,31 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
           {cart.length > 0 && (
             <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-[#070312]/95 space-y-3">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-[#E9D5FF]/85">
-                  <span>Tracked AU Shipping (Perth, WA)</span>
-                  <span
-                    className={
-                      qualifiesForFreeShipping
-                        ? 'font-bold text-[#00FF9D]'
-                        : 'text-[#7CF2C0]'
-                    }
-                  >
-                    {qualifiesForFreeShipping
-                      ? 'FREE (Over AU$80)'
-                      : 'Free over AU$80'}
+                <div className="flex items-center justify-between text-xs text-[#E9D5FF]">
+                  <span>
+                    Items Subtotal ({cart.reduce((a, b) => a + b.quantity, 0)}{' '}
+                    {cart.reduce((a, b) => a + b.quantity, 0) === 1 ? 'item' : 'items'})
+                  </span>
+                  <span className="font-bold text-white tabular-nums">
+                    {totalInfo.label}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
-                    Subtotal ({cart.reduce((a, b) => a + b.quantity, 0)} items)
+                <div className="flex items-center justify-between text-xs text-[#E9D5FF]/90">
+                  <span>Tracked AU Shipping (Perth, WA)</span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      qualifiesForFreeShipping ? 'text-[#00FF9D]' : 'text-[#FFD166]'
+                    }`}
+                  >
+                    {qualifiesForFreeShipping ? 'FREE (Over AU$80)' : shippingLabel}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                  <span className="text-xs font-display font-bold uppercase tracking-wider text-white">
+                    Estimated Total ({checkoutCurrencyCode})
                   </span>
                   <span className="font-display font-black text-lg text-[#00FF9D] tabular-nums">
-                    {totalInfo.label}
+                    {grandTotalLabel}
                   </span>
                 </div>
               </div>
@@ -943,7 +1005,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
               </button>
               <p className="text-center text-[11px] text-[#E9D5FF]/80 flex items-center justify-center gap-1.5">
                 <Lock className="w-3 h-3 text-[#00FF9D]" />
-                PayPal Only Checkout — PayPal Account or Debit/Credit Card
+                PayPal Checkout — PayPal Account or Debit/Credit Card
               </p>
             </div>
           )}
@@ -1145,14 +1207,14 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     setDeliveryAddress(e.target.value);
                     if (checkoutError) setCheckoutError('');
                   }}
-                  placeholder="Street address, suburb/city, postcode, and country (we ship worldwide!)"
+                  placeholder="Street address, suburb, state (WA/NSW/VIC/QLD/SA/TAS/ACT/NT) & postcode"
                   className={`cosmic-input resize-y ${
                     addressMissing ? '!border-[#FF2E9A] ring-2 ring-[#FF2E9A]/45' : ''
                   }`}
                 />
                 {addressMissing && (
                   <p className="text-[11px] text-[#FF6FB5] font-semibold">
-                    Please enter where Tam should ship your order.
+                    Please enter where Tamra should ship your order.
                   </p>
                 )}
               </div>
@@ -1169,7 +1231,7 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                   rows={2}
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
-                  placeholder="Gift wrap note, delivery instructions, or anything else for Tam..."
+                  placeholder="Gift wrap note, delivery instructions, or anything else for Tamra..."
                   className="cosmic-input resize-y"
                 />
               </div>
@@ -1241,6 +1303,8 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                     {cart.map((item) => {
                       const unitPrice = resolveItemNumericPrice(item);
                       const lineTotal = unitPrice * item.quantity;
+                      const maxStock = getCartItemMaxStock(item);
+                      const atMaxStock = item.quantity >= maxStock;
                       return (
                         <div
                           key={item.cartItemId}
@@ -1249,13 +1313,16 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                           <div className="flex justify-between items-start gap-2 text-sm font-bold text-white">
                             <span className="leading-snug">{item.name}</span>
                             <span className="text-[#00FF9D] tabular-nums shrink-0">
-                              {settings.currencySymbol || 'AU$'}
+                              {sym}
                               {lineTotal.toFixed(2)}
                             </span>
                           </div>
                           <p className="text-xs text-[#00D4FF] truncate">
                             {item.colours} • {item.size}
                             {item.isCustom ? ' · Custom' : ''}
+                            {item.quantity > 1
+                              ? ` · ${item.quantity} × ${sym}${unitPrice.toFixed(2)}`
+                              : ''}
                           </p>
                           {item.isCustom && item.customSpec && (
                             <p className="text-xs text-[#E9D5FF]/85 pt-1 border-t border-white/10 line-clamp-2">
@@ -1264,26 +1331,42 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                             </p>
                           )}
                           <div className="flex items-center justify-between pt-1">
-                            <div className="inline-flex items-center gap-1 rounded-full bg-white/5 border border-white/15 p-0.5">
-                              <button
-                                type="button"
-                                onClick={() => onUpdateCartQty(item.cartItemId, -1)}
-                                aria-label={`Decrease quantity for ${item.name}`}
-                                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <span className="w-6 text-center text-xs font-black text-white tabular-nums">
-                                {item.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onUpdateCartQty(item.cartItemId, 1)}
-                                aria-label={`Increase quantity for ${item.name}`}
-                                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
+                            <div className="flex items-center gap-2">
+                              <div className="inline-flex items-center gap-1 rounded-full bg-white/5 border border-white/15 p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateCartQty(item.cartItemId, -1)}
+                                  aria-label={`Decrease quantity for ${item.name}`}
+                                  className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 text-white cursor-pointer"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="w-6 text-center text-xs font-black text-white tabular-nums">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={atMaxStock}
+                                  onClick={() => onUpdateCartQty(item.cartItemId, 1)}
+                                  aria-label={
+                                    atMaxStock
+                                      ? `Max stock (${maxStock}) reached for ${item.name}`
+                                      : `Increase quantity for ${item.name}`
+                                  }
+                                  className={`w-7 h-7 rounded-full flex items-center justify-center text-white ${
+                                    atMaxStock
+                                      ? 'opacity-30 cursor-not-allowed'
+                                      : 'hover:bg-white/10 cursor-pointer'
+                                  }`}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              {!item.isCustom && atMaxStock && (
+                                <span className="text-[10px] font-semibold text-[#FFD166]">
+                                  {maxStock === 1 ? '1 of 1' : `Max ${maxStock}`}
+                                </span>
+                              )}
                             </div>
                             <button
                               type="button"
@@ -1302,22 +1385,34 @@ export const CartAndOverlays: React.FC<CartAndOverlaysProps> = ({
                 )}
               </div>
 
-              <div className="space-y-3.5 pt-3 border-t border-white/10">
-                <div className="flex items-center justify-between text-xs text-[#7CF2C0]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Truck className="w-3.5 h-3.5 text-[#00FF9D]" />
-                    Perth, WA Tracked Dispatch (1–3 Days)
-                  </span>
-                  <span className="font-bold text-[#00FF9D]">
-                    {qualifiesForFreeShipping ? 'FREE AU Ship' : 'Free $80+'}
-                  </span>
+              <div className="space-y-3 pt-3 border-t border-white/10">
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between text-[#E9D5FF]">
+                    <span>Items Subtotal</span>
+                    <span className="font-bold text-white tabular-nums">
+                      {totalInfo.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#7CF2C0]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-[#00FF9D]" />
+                      Tracked AU Shipping (Perth, WA)
+                    </span>
+                    <span
+                      className={`font-bold tabular-nums ${
+                        qualifiesForFreeShipping ? 'text-[#00FF9D]' : 'text-[#FFD166]'
+                      }`}
+                    >
+                      {qualifiesForFreeShipping ? 'FREE (AU$80+)' : shippingLabel}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-display font-bold uppercase tracking-wider text-[#E9D5FF]">
+                <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                  <span className="text-xs font-display font-bold uppercase tracking-wider text-white">
                     Order Total ({checkoutCurrencyCode})
                   </span>
                   <span className="font-display font-black text-xl text-[#FFD166] tabular-nums">
-                    {totalInfo.label}
+                    {grandTotalLabel}
                   </span>
                 </div>
 

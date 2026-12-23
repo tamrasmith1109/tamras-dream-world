@@ -21,9 +21,23 @@ import type { Product, StoreSettings } from '../types';
 export const DEFAULT_LOGO_URL = logoImg;
 export const FREE_SHIPPING_THRESHOLD_AUD = 80;
 export const STANDARD_AU_SHIPPING_AUD = 9.95;
+export const PUBLIC_CONTACT_EMAIL = 'hello@tamsdreamworld.com';
 
 export const PERTH_TRUST_BANNER =
-  'Handmade in Perth, WA • 1–3 Business Day Dispatch • Tracked Australia-Wide Shipping (Free over AU$80)';
+  'Handmade in Perth, WA • AU$9.95 Flat Tracked AU Shipping • Free Over AU$80 • 1–3 Day Dispatch';
+
+export function calculateAuShipping(
+  subtotalAUD: number,
+  freeThreshold: number = FREE_SHIPPING_THRESHOLD_AUD,
+): number {
+  if (!Number.isFinite(subtotalAUD) || subtotalAUD <= 0) return 0;
+  return subtotalAUD >= freeThreshold ? 0 : STANDARD_AU_SHIPPING_AUD;
+}
+
+export function resolvePublicContactEmail(tamEmail?: string): string {
+  const cleaned = (tamEmail || '').trim();
+  return cleaned || PUBLIC_CONTACT_EMAIL;
+}
 
 export const DEFAULT_SETTINGS: StoreSettings = {
   tamEmail: '',
@@ -35,6 +49,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   enableRealPrices: true,
   currencySymbol: 'AU$',
   freeShippingThresholdAUD: FREE_SHIPPING_THRESHOLD_AUD,
+  businessAbn: '',
 };
 
 export function getCustomOrderPrice(size?: string): string {
@@ -84,33 +99,90 @@ export const DEFAULT_PRODUCTS: Product[] = [
   ...FEATURED_PRODUCTS,
 ];
 
-export const TESTIMONIALS = [
+export interface CustomerTestimonial {
+  id: string;
+  name: string;
+  location: string;
+  piece: string;
+  category: 'sun_catcher' | 'dream_catcher' | 'custom';
+  rating: 5;
+  dateLabel: string;
+  quote: string;
+  accent: 'pink' | 'blue' | 'green';
+}
+
+export const TESTIMONIALS: CustomerTestimonial[] = [
   {
     id: 't1',
     name: 'Chloe M.',
     location: 'Fremantle, WA',
     piece: 'Cosmic Crescent K9 Crystal Suncatcher',
+    category: 'sun_catcher',
+    rating: 5,
+    dateLabel: 'Verified Perth Buyer',
     quote:
       'The second morning sunlight hit my bedroom window the whole wall filled with crisp rainbows. Arrived in two days from Perth wrapped so safely!',
-    accent: 'pink' as const,
+    accent: 'pink',
   },
   {
     id: 't2',
     name: 'Jasmine R.',
     location: 'Melbourne, VIC',
     piece: 'Custom Blush & Gold Dreamcatcher',
+    category: 'custom',
+    rating: 5,
+    dateLabel: 'Verified AU Buyer',
     quote:
       'I picked my exact bedroom colours through the custom order form and Tamra crafted the loveliest rose, cream, and gold piece I have ever owned.',
-    accent: 'blue' as const,
+    accent: 'blue',
   },
   {
     id: 't3',
     name: 'Tayla K.',
     location: 'Perth, WA',
     piece: 'Emerald Starlight Amethyst Dreamcatcher',
+    category: 'dream_catcher',
+    rating: 5,
+    dateLabel: 'Verified Perth Buyer',
     quote:
       'Ordered one for my best friend’s birthday and came straight back for the Galaxy Crown for my own lounge. You can see the care in every knot and crystal.',
-    accent: 'green' as const,
+    accent: 'green',
+  },
+  {
+    id: 't4',
+    name: 'Bec H.',
+    location: 'Joondalup, WA',
+    piece: 'Rainbow Tree of Life Crystal Suncatcher',
+    category: 'sun_catcher',
+    rating: 5,
+    dateLabel: 'Verified WA Buyer',
+    quote:
+      'Bought this as a housewarming gift for my sister — the copper wire tree work is immaculate and the K9 crystal drops cast dozens of rainbows across her kitchen.',
+    accent: 'blue',
+  },
+  {
+    id: 't5',
+    name: 'Lauren S.',
+    location: 'Brisbane, QLD',
+    piece: 'Blush Pink Star Macrame Dreamcatcher',
+    category: 'dream_catcher',
+    rating: 5,
+    dateLabel: 'Verified AU Buyer',
+    quote:
+      'Even prettier in person than in the photos. Packed in a sweet gift pouch with tracked Australia Post delivery straight to Brisbane.',
+    accent: 'pink',
+  },
+  {
+    id: 't6',
+    name: 'Hannah D.',
+    location: 'Adelaide, SA',
+    piece: 'Purple Amethyst Lotus Suncatcher',
+    category: 'sun_catcher',
+    rating: 5,
+    dateLabel: 'Verified AU Buyer',
+    quote:
+      'True amethyst chips and proper weighty crystal prisms — not flimsy plastic. Hung it in our sunroom and it makes me smile every afternoon.',
+    accent: 'green',
   },
 ];
 

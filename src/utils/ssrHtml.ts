@@ -47,7 +47,7 @@ export const DEFAULT_SSR_SETTINGS: StoreSettings = {
   tamEmail: '',
   domain: 'tamsdreamworld.com',
   announcementText:
-    'Handmade in Perth, WA • 1–3 Business Day Dispatch • Tracked Australia-Wide Shipping (Free over AU$80)',
+    'Handmade in Perth, WA • AU$9.95 Flat Tracked AU Shipping • Free Over AU$80 • 1–3 Day Dispatch',
   aboutStory: '',
   aboutPhotoUrl: '',
   logoUrl: '',

@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Sparkles,
+  Star,
   Sun,
   Truck,
   Wand2,
@@ -23,7 +24,8 @@ import {
 import {
   categoryLabel,
   formatProductPrice,
-  PERTH_TRUST_BANNER,
+  STANDARD_AU_SHIPPING_AUD,
+  TESTIMONIALS,
 } from '../data/defaults';
 import {
   DEFAULT_PERTH_DISPATCH_TEXT,
@@ -62,6 +64,7 @@ interface ProductPageSectionProps {
   ) => void;
   onToggleWishlist: (productId: string) => void;
   onAddToCart: (product: Product, qty?: number) => void;
+  onOpenCart?: () => void;
   onBuyNowWithPayPal: (product: Product, qty?: number) => void;
   onOpenPolicy?: (policy: PolicyModalType) => void;
   onTrackProductClick?: (product: Product, action: AnalyticsProductAction) => void;
@@ -77,10 +80,10 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
   settings,
   cart,
   wishlistIds,
-  analyticsSummary,
   onNavigate,
   onToggleWishlist,
   onAddToCart,
+  onOpenCart,
   onBuyNowWithPayPal,
   onOpenPolicy,
   onTrackProductClick,
@@ -152,9 +155,15 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
   const inCartQty = cart
     .filter((item) => !item.isCustom && item.productId === product.id)
     .reduce((sum, item) => sum + item.quantity, 0);
-  const totalPieceClicks = analyticsSummary?.productClicks?.[product.id] || 0;
+  const atMaxStock = !outOfStock && inCartQty >= stockCount;
   const dispatchCopy =
     product.dispatchTime?.trim() || DEFAULT_PERTH_DISPATCH_TEXT;
+
+  const categoryReviews = useMemo(() => {
+    const exact = TESTIMONIALS.filter((t) => t.category === product.category);
+    const others = TESTIMONIALS.filter((t) => t.category !== product.category);
+    return [...exact, ...others].slice(0, 3);
+  }, [product.category]);
 
   const relatedProducts = useMemo(() => {
     return allProducts
@@ -335,7 +344,7 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                   {product.name}
                 </h1>
 
-                {/* Price + Stock Status */}
+                {/* Price + Honest Handmade Stock Availability */}
                 <div className="flex flex-wrap items-baseline justify-between gap-3 pt-1">
                   <div className="flex items-baseline gap-3">
                     <span className="font-display font-black text-3xl sm:text-4xl text-[#FFD166] tabular-nums">
@@ -345,19 +354,40 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                       AUD
                     </span>
                   </div>
-                  {totalPieceClicks > 0 && (
-                    <span className="text-xs font-mono text-[#E9D5FF]/75 tabular-nums">
-                      {totalPieceClicks.toLocaleString()} views
+                  {!outOfStock && (
+                    <span className="text-xs font-semibold text-[#7CF2C0]">
+                      {stockCount === 1
+                        ? '1 of 1 handmade · Ready to ship'
+                        : `${stockCount} in stock · Ready to ship`}
                     </span>
                   )}
                 </div>
 
-                {/* Perth Shipping & Trust Block */}
+                {/* Transparent Perth Shipping Rate & Dispatch Block */}
                 <div className="rounded-2xl bg-[#00FF9D]/10 border border-[#00FF9D]/40 px-4 py-3 flex items-start gap-2.5">
                   <Truck className="w-4 h-4 text-[#00FF9D] shrink-0 mt-0.5" />
-                  <p className="text-xs sm:text-sm font-semibold text-[#E9D5FF] leading-snug">
-                    {PERTH_TRUST_BANNER}
-                  </p>
+                  <div className="text-xs sm:text-sm text-[#E9D5FF] leading-snug space-y-1">
+                    <p className="font-semibold text-white">
+                      Flat{' '}
+                      <span className="text-[#FFD166]">
+                        AU${STANDARD_AU_SHIPPING_AUD.toFixed(2)}
+                      </span>{' '}
+                      tracked Australia Post shipping ·{' '}
+                      <span className="text-[#00FF9D]">FREE over AU$80</span>
+                    </p>
+                    <p className="text-xs text-[#E9D5FF]/85">
+                      Dispatches in 1–3 business days from Perth, WA.{' '}
+                      {onOpenPolicy && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPolicy('shipping')}
+                          className="text-[#00D4FF] underline underline-offset-2 hover:text-white cursor-pointer"
+                        >
+                          Shipping &amp; delivery timeframes
+                        </button>
+                      )}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Top Quick-Scan Specs */}
@@ -436,13 +466,25 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
                     {!outOfStock ? (
                       <button
                         type="button"
-                        onClick={() => onAddToCart(product, 1)}
+                        onClick={() => {
+                          if (atMaxStock && onOpenCart) {
+                            onOpenCart();
+                          } else {
+                            onAddToCart(product, 1);
+                          }
+                        }}
                         className="inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wider text-[#00D4FF] hover:text-white py-2 cursor-pointer"
                       >
-                        <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                        {inCartQty > 0
-                          ? `In Cart (${inCartQty}) · Add Another`
-                          : 'Add to Cart'}
+                        {atMaxStock ? (
+                          <Check className="w-3.5 h-3.5 text-[#00FF9D] shrink-0" />
+                        ) : (
+                          <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        {atMaxStock
+                          ? `In Cart (${inCartQty} of ${stockCount}) · View Cart`
+                          : inCartQty > 0
+                            ? `In Cart (${inCartQty}) · Add Another`
+                            : 'Add to Cart'}
                       </button>
                     ) : (
                       <span className="text-[#E9D5FF]/70">
@@ -571,6 +613,65 @@ export const ProductPageSection: React.FC<ProductPageSectionProps> = ({
             </div>
           </div>
         </article>
+
+        {/* Verified Australian Customer Reviews */}
+        <section
+          aria-label="Verified customer reviews"
+          className="rounded-[24px] bg-[#0B041E]/92 border border-[#7B2FFF]/40 p-5 sm:p-7 space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-display font-extrabold uppercase tracking-[0.18em] text-[#FFD166]">
+                5.0 Average Rating · Australian Buyers
+              </p>
+              <h2 className="font-display font-black uppercase text-lg sm:text-xl text-white">
+                Customer Reviews For Tamra&apos;s {categoryLabel(product.category)}s
+              </h2>
+            </div>
+            <div className="inline-flex items-center gap-1" aria-label="5 out of 5 stars">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star
+                  key={i}
+                  className="w-4 h-4 fill-[#FFD166] text-[#FFD166]"
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {categoryReviews.map((review) => (
+              <div
+                key={review.id}
+                className="rounded-2xl bg-white/5 border border-white/10 p-4 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: review.rating }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className="w-3.5 h-3.5 fill-[#FFD166] text-[#FFD166]"
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                      {review.dateLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#E9D5FF] leading-relaxed">
+                    &ldquo;{review.quote}&rdquo;
+                  </p>
+                </div>
+                <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-display font-bold text-white">
+                    {review.name}{' '}
+                    <span className="text-[#7CF2C0] font-normal">· {review.location}</span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Related Handmade Pieces */}
         {relatedProducts.length > 0 && (

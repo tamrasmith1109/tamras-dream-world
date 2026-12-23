@@ -113,7 +113,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       context.env.PAYPAL_CURRENCY,
     );
 
-    let totalCents = 0;
+    let itemTotalCents = 0;
     const paypalItems: Array<{
       name: string;
       quantity: string;
@@ -133,14 +133,17 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       } else {
         unitCents = parsePriceCents(rawItem.price);
       }
-      const qty = Math.max(1, Math.min(20, Math.floor(Number(rawItem.quantity) || 1)));
+      const qty = Math.max(
+        1,
+        Math.min(rawItem.isCustom ? 5 : 10, Math.floor(Number(rawItem.quantity) || 1)),
+      );
       if (!unitCents) {
         return Response.json(
           { error: 'All items in automatic PayPal checkout must have a valid price.' },
           { status: 400 },
         );
       }
-      totalCents += unitCents * qty;
+      itemTotalCents += unitCents * qty;
       paypalItems.push({
         name: String(rawItem.name || 'Handmade Creation').trim().slice(0, 120),
         quantity: String(qty),
@@ -152,11 +155,19 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       });
     }
 
-    if (totalCents <= 0) {
+    if (itemTotalCents <= 0) {
       return Response.json({ error: 'Invalid order total.' }, { status: 400 });
     }
 
-    const totalStr = (totalCents / 100).toFixed(2);
+    const FREE_SHIPPING_THRESHOLD_CENTS = 8000;
+    const STANDARD_AU_SHIPPING_CENTS = 995;
+    const shippingCents =
+      itemTotalCents >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : STANDARD_AU_SHIPPING_CENTS;
+    const grandTotalCents = itemTotalCents + shippingCents;
+
+    const itemTotalStr = (itemTotalCents / 100).toFixed(2);
+    const shippingStr = (shippingCents / 100).toFixed(2);
+    const totalStr = (grandTotalCents / 100).toFixed(2);
     const orderNumber = `TDW-${new Date().getFullYear()}-${Math.floor(
       1000 + Math.random() * 9000,
     )}`;
@@ -182,7 +193,11 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
               breakdown: {
                 item_total: {
                   currency_code: currencyCode,
-                  value: totalStr,
+                  value: itemTotalStr,
+                },
+                shipping: {
+                  currency_code: currencyCode,
+                  value: shippingStr,
                 },
               },
             },
@@ -209,6 +224,8 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
       ok: true,
       paypalOrderId: ppData.id,
       orderNumber,
+      subtotalAmount: itemTotalStr,
+      shippingAmount: shippingStr,
       totalAmount: totalStr,
       currencyCode,
     });

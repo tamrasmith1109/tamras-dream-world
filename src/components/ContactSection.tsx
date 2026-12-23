@@ -11,6 +11,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { sendTamEmailNotification, submitCustomerMessage } from '../utils/storeApi';
+import { resolvePublicContactEmail } from '../data/defaults';
 import type { PageView, ShopCategoryFilter, StoreSettings } from '../types';
 
 interface ContactSectionProps {
@@ -33,12 +34,12 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   const [sentNote, setSentNote] = useState('');
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  const tamEmail = settings.tamEmail?.trim() || '';
+  const configuredTamEmail = settings.tamEmail?.trim() || '';
+  const displayEmail = resolvePublicContactEmail(settings.tamEmail);
 
   const handleCopyEmail = async () => {
-    if (!tamEmail) return;
     try {
-      await navigator.clipboard.writeText(tamEmail);
+      await navigator.clipboard.writeText(displayEmail);
       setCopiedEmail(true);
       setTimeout(() => setCopiedEmail(false), 2500);
     } catch {
@@ -72,7 +73,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
 
     const notifyResult = await sendTamEmailNotification({
       type: 'message',
-      toEmail: tamEmail,
+      toEmail: configuredTamEmail,
       replyTo: senderEmail.trim(),
       subject: `New Message from ${senderName.trim()} — Tam's Dream World`,
       summaryText: [
@@ -90,7 +91,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     setSentNote(
       notifyResult.delivered
         ? 'Your message was sent straight to Tamra’s inbox!'
-        : 'Your message has been delivered to Tamra’s Admin inbox!',
+        : 'Thank you — your message has been received by Tamra in Perth, WA!',
     );
     setSenderName('');
     setSenderEmail('');
@@ -120,95 +121,88 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               Home
             </button>
             <span aria-hidden="true">/</span>
-            <span className="text-[#7CF2C0] font-bold">Email Tam Directly</span>
+            <span className="text-[#7CF2C0] font-bold">Email Tamra Directly</span>
           </div>
         </div>
 
         <div className="text-center max-w-2xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#FF6FB5]">
             <MessageCircleHeart className="w-3.5 h-3.5 text-[#00FF9D]" />
-            Direct To Studio
+            Perth, Western Australia Studio
           </div>
           <h1 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl heading-cosmic">
-            EMAIL TAM DIRECTLY
+            EMAIL TAMRA DIRECTLY
           </h1>
           <p className="text-[#E9D5FF] text-base sm:text-lg">
-            Have a question about shipping, custom colours, wholesale gifts, or a piece
-            you fell in love with? Email Tam directly or send a studio message below!
+            Have a question about shipping, custom colours, gift orders, or a piece
+            you fell in love with? Email Tamra directly or send a studio message below.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
-          {/* Direct Email Tam Card */}
+          {/* Direct Email Tamra Card */}
           <div className="lg:col-span-5 cosmic-panel p-7 flex flex-col justify-between gap-6 border-[#FF2E9A]/50">
             <div className="space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#FF2E9A] to-[#00D4FF] flex items-center justify-center shadow-[0_0_24px_rgba(255,46,154,0.55)]">
                 <Mail className="w-7 h-7 text-white" />
               </div>
               <h2 className="font-display font-black uppercase text-2xl text-white">
-                Email Tam Directly
+                Email Tamra Directly
               </h2>
               <p className="text-sm sm:text-base text-[#E9D5FF] leading-relaxed">
                 Prefer to send photos of your room or inspiration pics straight from your
-                inbox? Tap below to email Tam directly anytime.
+                inbox? Tap below to email Tamra directly anytime — typical reply within 24 hours AWST.
               </p>
 
-              <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/45 p-4 space-y-2">
+              <div className="rounded-2xl bg-white/5 border border-[#00D4FF]/45 p-4 space-y-2.5">
                 <span className="text-[11px] font-display font-bold uppercase tracking-widest text-[#00FF9D] block">
-                  Tam&apos;s Studio Email
+                  Tamra&apos;s Studio Email
                 </span>
-                {tamEmail ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <a
-                      href={`mailto:${tamEmail}`}
-                      className="text-sm sm:text-base font-bold text-[#00D4FF] hover:text-[#FF6FB5] break-all transition-colors"
-                    >
-                      {tamEmail}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={handleCopyEmail}
-                      aria-label="Copy Tam's email address"
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-[#7CF2C0] text-xs font-display font-bold uppercase inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      {copiedEmail ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-[#00FF9D]" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          Copy
-                        </>
-                      )}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="text-sm text-[#E9D5FF]">
-                    Use the studio message form right here and your note goes straight to
-                    Tamra&apos;s inbox.
-                  </p>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    href={`mailto:${displayEmail}`}
+                    className="text-sm sm:text-base font-bold text-[#00D4FF] hover:text-[#FF6FB5] break-all transition-colors"
+                  >
+                    {displayEmail}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    aria-label="Copy Tamra's studio email address"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-[#7CF2C0] text-xs font-display font-bold uppercase inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    {copiedEmail ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#00FF9D]" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="text-xs text-[#E9D5FF]/75 pt-1 border-t border-white/10">
+                  Perth, Western Australia · Australian Handmade Studio
+                  {settings.businessAbn?.trim()
+                    ? ` · ABN ${settings.businessAbn.trim()}`
+                    : ''}
+                </p>
               </div>
             </div>
 
             <div className="space-y-3">
-              {tamEmail ? (
-                <a
-                  href={`mailto:${tamEmail}?subject=${encodeURIComponent(
-                    "Hello from Tam's Dream World!",
-                  )}`}
-                  className="btn-neon-primary w-full text-sm"
-                >
-                  <Mail className="w-4 h-4" />
-                  Open Email App
-                </a>
-              ) : (
-                <div className="text-xs text-[#E9D5FF]/70">
-                  Messages sent on the right are always saved in Tam&apos;s Admin Panel.
-                </div>
-              )}
+              <a
+                href={`mailto:${displayEmail}?subject=${encodeURIComponent(
+                  "Hello from Tam's Dream World!",
+                )}`}
+                className="btn-neon-primary w-full text-sm"
+              >
+                <Mail className="w-4 h-4" />
+                Open Email App
+              </a>
 
               <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
                 <button
@@ -318,7 +312,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
               className="btn-neon-green w-full text-sm sm:text-base disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
-              {submitting ? 'Sending To Tamra...' : 'Send Message To Tam'}
+              {submitting ? 'Sending To Tamra...' : 'Send Message To Tamra'}
             </button>
           </form>
         </div>

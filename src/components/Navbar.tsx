@@ -5,7 +5,6 @@ import {
   ShoppingCart,
   Menu,
   X,
-  Lock,
   Home,
   Sun,
   Moon,
@@ -31,7 +30,7 @@ interface NavbarProps {
   selectedCategory: ShopCategoryFilter;
   cartCount: number;
   wishlistCount: number;
-  unreadAdminCount: number;
+  unreadAdminCount?: number;
   onNavigate: (
     page: PageView,
     opts?: { category?: ShopCategoryFilter; scrollToShop?: boolean },
@@ -40,7 +39,7 @@ interface NavbarProps {
   onOpenWishlist: () => void;
   onOpenCart: () => void;
   onOpenContactModal: (tab?: 'contact' | 'custom') => void;
-  onOpenAdmin: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -50,13 +49,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   selectedCategory,
   cartCount,
   wishlistCount,
-  unreadAdminCount,
   onNavigate,
   onOpenSearch,
   onOpenWishlist,
   onOpenCart,
   onOpenContactModal,
-  onOpenAdmin,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
@@ -97,8 +94,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header className="sticky top-0 z-40">
         {/* 1. Slim Dismissible Announcement Bar */}
         {!bannerDismissed && (
-          <div className="relative bg-neon-tri text-[#070312] font-display font-black text-[10px] sm:text-xs tracking-[0.12em] uppercase text-center py-1 px-9 shadow-[0_2px_14px_rgba(255,46,154,0.35)]">
-            <span className="block truncate">
+          <div className="relative bg-neon-tri text-[#070312] font-display font-black text-[10px] sm:text-xs tracking-[0.08em] sm:tracking-[0.12em] uppercase text-center py-1.5 px-8 shadow-[0_2px_14px_rgba(255,46,154,0.35)] leading-tight">
+            <span className="sm:hidden block">
+              Perth Handmade · AU$9.95 AU Shipping · Free $80+
+            </span>
+            <span className="hidden sm:block">
               {announcementText || PERTH_TRUST_BANNER}
             </span>
             <button
@@ -353,21 +353,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-[#00FF9D] text-[#070312] text-[10px] font-black tabular-nums flex items-center justify-center shadow-[0_0_12px_rgba(0,255,157,0.9)]"
                   >
                     {cartCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                aria-label="Tam's Admin Panel"
-                title="Tam's Admin Panel"
-                className="icon-btn-neon hidden md:inline-flex border-[#FFD166]/55"
-              >
-                <Lock className="w-4 h-4 text-[#FFD166]" />
-                {unreadAdminCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-[#FF2E9A] text-white text-[10px] font-black tabular-nums flex items-center justify-center shadow-[0_0_14px_rgba(255,46,154,0.9)]">
-                    {unreadAdminCount}
                   </span>
                 )}
               </button>
@@ -697,27 +682,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-[#070312]">
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                onOpenAdmin();
-              }}
-              className="w-full min-h-[48px] py-3 px-4 rounded-2xl border border-[#FFD166]/45 bg-[#FFD166]/10 hover:bg-[#FFD166]/20 text-[#FFD166] font-display font-bold uppercase tracking-wider text-xs flex items-center justify-between cursor-pointer transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <Lock className="w-4 h-4" />
-                Tam&apos;s Admin Panel
-              </span>
-              {unreadAdminCount > 0 ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#FF2E9A] text-white text-[11px] font-black tabular-nums">
-                  {unreadAdminCount} New
-                </span>
-              ) : (
-                <Sparkles className="w-4 h-4 opacity-75" />
-              )}
-            </button>
+          <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-[#070312] text-center">
+            <p className="text-[11px] text-[#7CF2C0] font-semibold">
+              Handmade in Perth, WA · AU$9.95 Flat AU Shipping
+            </p>
+            <p className="text-[11px] text-[#E9D5FF]/75 mt-0.5">
+              Free Tracked Shipping Over AU$80
+            </p>
           </div>
         </aside>
       </div>

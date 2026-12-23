@@ -224,10 +224,10 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 Ships From Perth, WA
               </p>
               <p className="font-display font-black text-lg text-white">
-                Tracked Delivery
+                AU$9.95 Flat · Free $80+
               </p>
               <p className="text-xs text-[#E9D5FF]/80">
-                Posted across Australia &amp; worldwide
+                Tracked Australia Post delivery Australia-wide
               </p>
             </div>
           </div>
@@ -531,7 +531,7 @@ export const CustomOrderSection: React.FC<CustomOrderSectionProps> = ({
                 className="inline-flex items-center gap-1.5 text-[#00D4FF] hover:text-[#FF6FB5] font-display font-bold uppercase tracking-wider cursor-pointer"
               >
                 <Mail className="w-3.5 h-3.5" />
-                Email Tam Directly
+                Email Tamra Directly
               </button>
             </div>
           </div>

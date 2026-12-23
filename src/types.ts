@@ -86,6 +86,7 @@ export interface StoreSettings {
   enableRealPrices: boolean;
   currencySymbol: string;
   freeShippingThresholdAUD?: number;
+  businessAbn?: string;
   updatedAt?: unknown;
 }
 

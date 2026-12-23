@@ -5,14 +5,19 @@ import {
   Mail,
   CheckCircle2,
   Heart,
-  Lock,
   Wand2,
+  MapPin,
 } from 'lucide-react';
 import { submitSubscriber } from '../utils/storeApi';
-import { TESTIMONIALS } from '../data/defaults';
+import {
+  resolvePublicContactEmail,
+  STANDARD_AU_SHIPPING_AUD,
+  TESTIMONIALS,
+} from '../data/defaults';
 import { SEO_GUIDES } from '../data/guidesData';
 import { SEO_COLLECTIONS } from '../data/seoCollections';
 import { BrandLogo } from './BrandLogo';
+import studioCraftImg from '../assets/images/perth_studio_making_craft_1798053196233.jpg';
 import type {
   PageView,
   PolicyModalType,
@@ -77,13 +82,69 @@ export const TestimonialsNewsletterFooter: React.FC<
     <>
       {showHomeExtras && (
         <>
-          {/* Testimonials — 3 Glowing Cosmic Cards with Stars */}
-          <section className="relative py-14 sm:py-20 px-4 sm:px-6 lg:px-8">
+          {/* Behind the Craft — Real Hands-On Making in Perth, WA */}
+          <section className="relative py-10 sm:py-14 px-4 sm:px-6 lg:px-8">
+            <div className="max-w-6xl mx-auto rounded-[28px] p-[1.5px] bg-gradient-to-r from-[#FF2E9A]/75 via-[#00D4FF]/75 to-[#00FF9D]/75 shadow-[0_0_36px_rgba(0,212,255,0.16)]">
+              <div className="rounded-[26.5px] bg-[#0B041E]/96 p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+                <div className="lg:col-span-5">
+                  <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#00D4FF]/45 bg-[#080316]">
+                    <img
+                      src={
+                        settings.aboutPhotoUrl && settings.aboutPhotoUrl.trim()
+                          ? settings.aboutPhotoUrl.trim()
+                          : studioCraftImg
+                      }
+                      alt="Tamra hand-knotting a macrame dreamcatcher and crystal suncatcher at her Perth studio workbench"
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </div>
+                <div className="lg:col-span-7 space-y-4 text-center lg:text-left">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-display font-extrabold uppercase tracking-[0.18em] text-[#00FF9D]">
+                    <MapPin className="w-3.5 h-3.5" />
+                    Made By Hand in Perth, WA
+                  </span>
+                  <h2 className="font-display font-black uppercase text-2xl sm:text-4xl heading-cosmic leading-tight">
+                    CRAFTED AT TAMRA&apos;S STUDIO BENCH
+                  </h2>
+                  <p className="text-sm sm:text-base text-[#E9D5FF] leading-relaxed">
+                    No drop-shipping, no mass-produced factory stock. Every crystal
+                    sun catcher and dream catcher is wrapped, knotted, and finished by
+                    Tamra in Perth using genuine K9 optical crystal prisms, natural
+                    gemstones, and cotton cord — packed in a gift pouch and sent via
+                    tracked Australia Post (AU${STANDARD_AU_SHIPPING_AUD.toFixed(2)} flat, FREE over AU$80).
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('about')}
+                      className="btn-neon-outline text-xs sm:text-sm px-5"
+                    >
+                      Meet Tamra &amp; The Studio
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('custom')}
+                      className="btn-neon-green text-xs sm:text-sm px-5"
+                    >
+                      <Wand2 className="w-4 h-4 shrink-0" />
+                      Design a Custom Piece
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Verified Customer Reviews — 3 Glowing Cosmic Cards with Stars */}
+          <section className="relative py-10 sm:py-16 px-4 sm:px-6 lg:px-8">
             <div className="max-w-7xl mx-auto">
               <div className="text-center max-w-2xl mx-auto space-y-3 mb-10">
                 <span className="inline-flex items-center gap-2 text-xs font-display font-extrabold uppercase tracking-[0.2em] text-[#FFD166]">
                   <Sparkles className="w-3.5 h-3.5 text-[#FF2E9A]" />
-                  Dreamer Love
+                  Verified Australian Reviews
                 </span>
                 <h2 className="font-display font-black uppercase text-3xl sm:text-5xl heading-cosmic">
                   WHAT DREAMERS ARE SAYING
@@ -91,9 +152,9 @@ export const TestimonialsNewsletterFooter: React.FC<
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {TESTIMONIALS.map((t, idx) => (
+                {TESTIMONIALS.slice(0, 3).map((t, idx) => (
                   <div
-                    key={t.name}
+                    key={t.id}
                     className={`cosmic-card p-6 sm:p-7 flex flex-col justify-between space-y-5 ${
                       idx === 0
                         ? 'border-[#FF2E9A]/55'
@@ -103,13 +164,18 @@ export const TestimonialsNewsletterFooter: React.FC<
                     }`}
                   >
                     <div className="space-y-4">
-                      <div className="flex items-center gap-1">
-                        {Array.from({ length: 5 }).map((_, i) => (
-                          <Star
-                            key={i}
-                            className="w-4 h-4 fill-[#FFD166] text-[#FFD166] drop-shadow-[0_0_6px_rgba(255,209,102,0.7)]"
-                          />
-                        ))}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className="w-4 h-4 fill-[#FFD166] text-[#FFD166] drop-shadow-[0_0_6px_rgba(255,209,102,0.7)]"
+                            />
+                          ))}
+                        </div>
+                        <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#00FF9D]">
+                          {t.dateLabel}
+                        </span>
                       </div>
                       <p className="text-[#E9D5FF] text-sm sm:text-base leading-relaxed">
                         &ldquo;{t.quote}&rdquo;
@@ -122,7 +188,7 @@ export const TestimonialsNewsletterFooter: React.FC<
                         </p>
                         <p className="text-xs text-[#7CF2C0]">{t.location}</p>
                       </div>
-                      <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF]">
+                      <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#00D4FF] text-right">
                         {t.piece}
                       </span>
                     </div>
@@ -209,8 +275,14 @@ export const TestimonialsNewsletterFooter: React.FC<
               </button>
               <p className="text-sm text-[#E9D5FF]/85 leading-relaxed">
                 Handmade crystal sun catchers, dream catchers, and macrame wall hangings
-                by Tamra in Perth, Western Australia. 1–3 business day dispatch · Free tracked
-                AU shipping over AU$80.
+                by Tamra in Perth, Western Australia. AU${STANDARD_AU_SHIPPING_AUD.toFixed(2)} flat
+                tracked AU shipping · FREE over AU$80 · 1–3 business day dispatch.
+              </p>
+              <p className="text-xs text-[#E9D5FF]/70">
+                Australian Handmade Studio · Perth, WA
+                {settings.businessAbn?.trim()
+                  ? ` · ABN ${settings.businessAbn.trim()}`
+                  : ''}
               </p>
               <div className="inline-flex items-center gap-2 rounded-xl bg-white/5 border border-[#00D4FF]/40 px-3 py-2">
                 <span className="px-2 py-0.5 rounded bg-[#FFC439] text-[#003087] font-black text-xs tracking-tight">
@@ -335,37 +407,33 @@ export const TestimonialsNewsletterFooter: React.FC<
                     Safety &amp; Care Notice
                   </button>
                 </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={onOpenAdmin}
-                    className="inline-flex items-center gap-1.5 text-[#FFD166]/85 hover:text-[#FFD166] transition-colors cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    Admin Panel
-                  </button>
-                </li>
               </ul>
             </div>
 
-            {/* Connect With Tam */}
+            {/* Connect With Tamra */}
             <div className="space-y-4">
               <h4 className="font-display font-extrabold uppercase tracking-wider text-sm text-[#00FF9D]">
-                Connect With Tam
+                Connect With Tamra
               </h4>
-              <div className="space-y-2.5 text-sm text-[#E9D5FF]">
+              <div className="space-y-3 text-sm text-[#E9D5FF]">
                 <div className="flex items-start gap-2.5">
                   <Mail className="w-4 h-4 text-[#FF6FB5] shrink-0 mt-1" />
-                  <div>
+                  <div className="min-w-0">
                     <span className="block text-[11px] uppercase tracking-wider text-[#E9D5FF]/65">
-                      Direct Studio Inquiry
+                      Studio Contact Email
                     </span>
+                    <a
+                      href={`mailto:${resolvePublicContactEmail(settings.tamEmail)}`}
+                      className="text-[#00D4FF] hover:text-[#00FF9D] font-semibold break-all transition-colors block"
+                    >
+                      {resolvePublicContactEmail(settings.tamEmail)}
+                    </a>
                     <button
                       type="button"
                       onClick={() => onOpenContactModal('contact')}
-                      className="text-[#00D4FF] hover:text-[#00FF9D] font-semibold text-left cursor-pointer transition-colors"
+                      className="text-xs text-[#7CF2C0] hover:text-white underline underline-offset-2 mt-1 cursor-pointer"
                     >
-                      Message Tamra / Custom Request
+                      Send a Studio Message / Custom Inquiry
                     </button>
                   </div>
                 </div>
@@ -494,11 +562,18 @@ export const TestimonialsNewsletterFooter: React.FC<
 
           <div className="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#E9D5FF]/70">
             <p>
-              &copy; {new Date().getFullYear()} Tam&apos;s Dream World (
+              <span
+                onDoubleClick={onOpenAdmin}
+                className="select-none"
+                title="Tam's Dream World"
+              >
+                &copy;
+              </span>{' '}
+              {new Date().getFullYear()} Tam&apos;s Dream World (
               {settings.domain || 'tamsdreamworld.com'}). All rights reserved.
             </p>
             <p className="text-[#7CF2C0]">
-              Handmade by Tamra · Dispatches from Perth, WA · Tracked AU Shipping (Free over AU$80)
+              Handmade by Tamra in Perth, WA · AU${STANDARD_AU_SHIPPING_AUD.toFixed(2)} Flat Tracked AU Shipping (Free over AU$80)
             </p>
           </div>
         </div>

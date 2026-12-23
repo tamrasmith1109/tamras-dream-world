@@ -158,6 +158,7 @@ function getRouteFromPathname(pathname: string): {
   collectionSlug: string | null;
   guideSlug: string | null;
   isFinder: boolean;
+  isAdmin: boolean;
 } {
   const clean = pathname.replace(/\/+$/, '');
   const lower = clean.toLowerCase();
@@ -175,6 +176,7 @@ function getRouteFromPathname(pathname: string): {
       collectionSlug: null,
       guideSlug: null,
       isFinder: false,
+      isAdmin: false,
     };
   }
   const guideMatch = /^\/guides\/([^/]+)$/i.exec(lower);
@@ -187,6 +189,7 @@ function getRouteFromPathname(pathname: string): {
         collectionSlug: null,
         guideSlug: matchedGuide.slug,
         isFinder: false,
+        isAdmin: false,
       };
     }
     return {
@@ -195,19 +198,20 @@ function getRouteFromPathname(pathname: string): {
       collectionSlug: null,
       guideSlug: null,
       isFinder: false,
+      isAdmin: false,
     };
   }
   if (lower === '/guides') {
-    return { page: 'guides', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'guides', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   if (lower === '/visualizer') {
-    return { page: 'visualizer', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'visualizer', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   if (lower === '/meanings') {
-    return { page: 'meanings', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'meanings', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   if (lower === '/hint') {
-    return { page: 'hint', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'hint', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   const matchedCollectionSlug = isCollectionRouteSlug(lower);
   if (matchedCollectionSlug) {
@@ -217,24 +221,28 @@ function getRouteFromPathname(pathname: string): {
       collectionSlug: matchedCollectionSlug,
       guideSlug: null,
       isFinder: false,
+      isAdmin: false,
     };
   }
   if (lower === '/finder') {
-    return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: true };
+    return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: true, isAdmin: false };
+  }
+  if (lower === '/admin' || lower === '/admin-panel') {
+    return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: true };
   }
   if (lower === '/promo-helper') {
-    return { page: 'promo_helper', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'promo_helper', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   if (lower === '/about' || lower === '/about-tam' || lower === '/about-tamra') {
-    return { page: 'about', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'about', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   if (lower === '/custom' || lower === '/custom-orders') {
-    return { page: 'custom', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'custom', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
   if (lower === '/contact' || lower === '/email-tam') {
-    return { page: 'contact', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+    return { page: 'contact', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
   }
-  return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false };
+  return { page: 'home', productSlug: null, collectionSlug: null, guideSlug: null, isFinder: false, isAdmin: false };
 }
 
 function getInitialQueryState(): {
@@ -264,6 +272,14 @@ function getInitialQueryState(): {
   }
 }
 
+function getProductMaxStock(prod: Product): number {
+  if (prod.inStock === false) return 0;
+  if (typeof prod.stockCount === 'number' && Number.isFinite(prod.stockCount)) {
+    return Math.max(0, Math.floor(prod.stockCount));
+  }
+  return 1;
+}
+
 function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): CartItem[] {
   const productMap = new Map(latestProducts.map((p) => [p.id, p]));
   let changed = false;
@@ -271,7 +287,13 @@ function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): 
 
   for (const item of prevCart) {
     if (item.isCustom || !item.productId) {
-      nextCart.push(item);
+      const clampedCustomQty = Math.max(1, Math.min(5, item.quantity));
+      if (clampedCustomQty !== item.quantity) {
+        changed = true;
+        nextCart.push({ ...item, quantity: clampedCustomQty });
+      } else {
+        nextCart.push(item);
+      }
       continue;
     }
     const prod = productMap.get(item.productId);
@@ -280,13 +302,20 @@ function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): 
       changed = true;
       continue;
     }
+    const maxStock = getProductMaxStock(prod);
+    if (maxStock <= 0) {
+      changed = true;
+      continue;
+    }
+    const clampedQty = Math.max(1, Math.min(maxStock, item.quantity));
     if (
       item.name !== prod.name ||
       item.category !== prod.category ||
       item.imageUrl !== prod.imageUrl ||
       item.colours !== prod.colours ||
       item.size !== prod.size ||
-      item.price !== prod.price
+      item.price !== prod.price ||
+      item.quantity !== clampedQty
     ) {
       changed = true;
       nextCart.push({
@@ -297,6 +326,7 @@ function syncCartWithProducts(prevCart: CartItem[], latestProducts: Product[]): 
         colours: prod.colours,
         size: prod.size,
         price: prod.price,
+        quantity: clampedQty,
       });
     } else {
       nextCart.push(item);
@@ -325,6 +355,7 @@ function StorefrontApp() {
           collectionSlug: null,
           guideSlug: null,
           isFinder: false,
+          isAdmin: false,
         };
   const [activePage, setActivePage] = useState<PageView>(initialRoute.page);
   const [activeProductSlug, setActiveProductSlug] = useState<string | null>(
@@ -348,7 +379,11 @@ function StorefrontApp() {
     initialQuery.quizCode,
   );
   const [activeModal, setActiveModal] = useState<ActiveModal>(
-    initialQuery.quizCode || initialRoute.isFinder ? 'quiz' : 'none',
+    initialRoute.isAdmin
+      ? 'admin'
+      : initialQuery.quizCode || initialRoute.isFinder
+        ? 'quiz'
+        : 'none',
   );
   const [activePolicy, setActivePolicy] = useState<PolicyModalType | null>(null);
   const [contactModalTab, setContactModalTab] = useState<'contact' | 'custom'>(
@@ -457,13 +492,25 @@ function StorefrontApp() {
       setActiveCollectionSlug(next.collectionSlug);
       setActiveGuideSlug(next.guideSlug);
       setIsFinderRoute(next.isFinder);
-      if (next.isFinder) {
+      if (next.isAdmin) {
+        setActiveModal('admin');
+      } else if (next.isFinder) {
         setActiveModal('quiz');
       }
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setActiveModal('admin');
+      }
+    };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   // Floating Back-to-Top button visibility
@@ -752,50 +799,75 @@ function StorefrontApp() {
     [notifyUser],
   );
 
-  const addCartLine = useCallback((product: Product, qty = 1) => {
-    setCart((prev) => {
-      const existingIndex = prev.findIndex(
+  const addCartLine = useCallback(
+    (product: Product, qty = 1): { added: boolean; maxStock: number; currentQty: number } => {
+      const maxStock = getProductMaxStock(product);
+      if (maxStock <= 0) {
+        return { added: false, maxStock: 0, currentQty: 0 };
+      }
+      const existing = cart.find(
         (item) => !item.isCustom && item.productId === product.id,
       );
-      if (existingIndex >= 0) {
-        const next = [...prev];
-        next[existingIndex] = {
-          ...next[existingIndex],
-          name: product.name,
-          category: product.category,
-          imageUrl: product.imageUrl,
-          colours: product.colours,
-          size: product.size,
-          price: product.price,
-          quantity: Math.min(20, next[existingIndex].quantity + qty),
-        };
-        return next;
+      const currentQty = existing?.quantity ?? 0;
+      if (currentQty >= maxStock) {
+        return { added: false, maxStock, currentQty };
       }
-      return [
-        ...prev,
-        {
-          cartItemId: `item_${product.id}`,
-          productId: product.id,
-          name: product.name,
-          category: product.category,
-          imageUrl: product.imageUrl,
-          colours: product.colours,
-          size: product.size,
-          price: product.price,
-          quantity: qty,
-          isCustom: false,
-        },
-      ];
-    });
-  }, []);
+      const nextQty = Math.min(maxStock, currentQty + Math.max(1, qty));
+      setCart((prev) => {
+        const existingIndex = prev.findIndex(
+          (item) => !item.isCustom && item.productId === product.id,
+        );
+        if (existingIndex >= 0) {
+          const next = [...prev];
+          next[existingIndex] = {
+            ...next[existingIndex],
+            name: product.name,
+            category: product.category,
+            imageUrl: product.imageUrl,
+            colours: product.colours,
+            size: product.size,
+            price: product.price,
+            quantity: Math.min(maxStock, next[existingIndex].quantity + Math.max(1, qty)),
+          };
+          return next;
+        }
+        return [
+          ...prev,
+          {
+            cartItemId: `item_${product.id}`,
+            productId: product.id,
+            name: product.name,
+            category: product.category,
+            imageUrl: product.imageUrl,
+            colours: product.colours,
+            size: product.size,
+            price: product.price,
+            quantity: Math.min(maxStock, Math.max(1, qty)),
+            isCustom: false,
+          },
+        ];
+      });
+      return { added: true, maxStock, currentQty: nextQty };
+    },
+    [cart],
+  );
 
   const handleAddToCart = useCallback(
     (product: Product, qty = 1) => {
-      if (product.inStock === false || product.stockCount === 0) {
+      const maxStock = getProductMaxStock(product);
+      if (maxStock <= 0) {
         notifyUser(`"${product.name}" is currently sold out.`);
         return;
       }
-      addCartLine(product, qty);
+      const res = addCartLine(product, qty);
+      if (!res.added) {
+        notifyUser(
+          maxStock === 1
+            ? `Only 1 handmade piece available — "${product.name}" is already in your Dream Cart.`
+            : `Only ${maxStock} available — max quantity already in your Dream Cart.`,
+        );
+        return;
+      }
       handleTrackProductClick(product, 'cart');
       notifyUser(`Added "${product.name}" to your Dream Cart!`);
     },
@@ -804,13 +876,18 @@ function StorefrontApp() {
 
   const handleBuyNowWithPayPal = useCallback(
     (product: Product, qty = 1) => {
-      if (product.inStock === false || product.stockCount === 0) {
+      const maxStock = getProductMaxStock(product);
+      if (maxStock <= 0) {
         notifyUser(`"${product.name}" is currently sold out.`);
         return;
       }
-      addCartLine(product, qty);
+      const res = addCartLine(product, qty);
       handleTrackProductClick(product, 'paypal');
-      notifyUser(`Added "${product.name}" — ready for PayPal checkout!`);
+      notifyUser(
+        res.added
+          ? `Added "${product.name}" — ready for PayPal checkout!`
+          : `"${product.name}" is in your Dream Cart — opening PayPal checkout.`,
+      );
       setActiveModal('checkout');
     },
     [addCartLine, handleTrackProductClick, notifyUser],
@@ -846,17 +923,44 @@ function StorefrontApp() {
     [notifyUser],
   );
 
-  const handleUpdateCartQty = useCallback((cartItemId: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.cartItemId === cartItemId
-            ? { ...item, quantity: item.quantity + delta }
-            : item,
-        )
-        .filter((item) => item.quantity > 0),
-    );
-  }, []);
+  const handleUpdateCartQty = useCallback(
+    (cartItemId: string, delta: number) => {
+      const target = cart.find((item) => item.cartItemId === cartItemId);
+      if (!target) return;
+
+      if (delta > 0) {
+        const prod =
+          !target.isCustom && target.productId
+            ? products.find((p) => p.id === target.productId)
+            : undefined;
+        const maxStock = target.isCustom ? 5 : prod ? getProductMaxStock(prod) : 1;
+        if (target.quantity >= maxStock) {
+          notifyUser(
+            maxStock === 1
+              ? `Only 1 handmade piece available for "${target.name}".`
+              : `Maximum available quantity (${maxStock}) reached for "${target.name}".`,
+          );
+          return;
+        }
+      }
+
+      setCart((prev) =>
+        prev
+          .map((item) => {
+            if (item.cartItemId !== cartItemId) return item;
+            const prod =
+              !item.isCustom && item.productId
+                ? products.find((p) => p.id === item.productId)
+                : undefined;
+            const maxStock = item.isCustom ? 5 : prod ? getProductMaxStock(prod) : 1;
+            const nextQty = Math.min(maxStock, item.quantity + delta);
+            return { ...item, quantity: nextQty };
+          })
+          .filter((item) => item.quantity > 0),
+      );
+    },
+    [cart, products, notifyUser],
+  );
 
   const handleRemoveCartItem = useCallback((cartItemId: string) => {
     setCart((prev) => prev.filter((item) => item.cartItemId !== cartItemId));
@@ -895,6 +999,8 @@ function StorefrontApp() {
           <>
             <HeroSection
               logoUrl={settings.logoUrl}
+              products={products}
+              settings={settings}
               onNavigate={handleNavigate}
               onOpenQuiz={() => {
                 setInitialQuizCode(null);
@@ -911,6 +1017,7 @@ function StorefrontApp() {
               wishlistIds={wishlistIds}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
+              onOpenCart={() => setActiveModal('cart')}
               onBuyNowWithPayPal={handleBuyNowWithPayPal}
               analyticsSummary={analyticsSummary}
               onTrackProductClick={handleTrackProductClick}
@@ -936,6 +1043,7 @@ function StorefrontApp() {
                 onNavigate={handleNavigate}
                 onToggleWishlist={handleToggleWishlist}
                 onAddToCart={handleAddToCart}
+                onOpenCart={() => setActiveModal('cart')}
                 onBuyNowWithPayPal={handleBuyNowWithPayPal}
                 onOpenPolicy={setActivePolicy}
                 onTrackProductClick={handleTrackProductClick}
@@ -983,6 +1091,7 @@ function StorefrontApp() {
               onNavigate={handleNavigate}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
+              onOpenCart={() => setActiveModal('cart')}
               onBuyNowWithPayPal={handleBuyNowWithPayPal}
               onOpenPolicy={setActivePolicy}
               onTrackProductClick={handleTrackProductClick}
@@ -1182,17 +1291,17 @@ function StorefrontApp() {
         </Suspense>
       )}
 
-      {/* Floating Smooth Back-to-Top Button */}
-      {showBackToTop && (
+      {/* Floating Smooth Back-to-Top Button (hidden whenever any modal/policy is open) */}
+      {showBackToTop && activeModal === 'none' && !activePolicy && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Back to top"
-          className={`fixed left-4 sm:left-5 z-40 w-11 h-11 rounded-full bg-[#0C0524]/92 border-2 border-[#00D4FF]/70 text-[#00D4FF] hover:text-white hover:border-[#FF2E9A] shadow-[0_0_22px_rgba(0,212,255,0.45)] flex items-center justify-center transition-all hover:-translate-y-1 cursor-pointer ${
-            toast ? 'bottom-20 sm:bottom-5' : 'bottom-5'
+          className={`fixed left-3 sm:left-5 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#0C0524]/82 backdrop-blur-md border border-[#00D4FF]/60 text-[#00D4FF] hover:text-white hover:border-[#FF2E9A] hover:bg-[#0C0524] shadow-[0_0_16px_rgba(0,212,255,0.3)] flex items-center justify-center transition-all hover:-translate-y-0.5 cursor-pointer ${
+            toast ? 'bottom-20 sm:bottom-5' : 'bottom-4 sm:bottom-5'
           }`}
         >
-          <ArrowUp className="w-5 h-5" />
+          <ArrowUp className="w-4 h-4" />
         </button>
       )}
 

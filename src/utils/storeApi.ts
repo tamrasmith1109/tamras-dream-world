@@ -1162,7 +1162,7 @@ export async function trackSiteVisit(page: PageView): Promise<PublicAnalyticsSum
         collection: 'Gift Collection',
         about: 'About Tamra',
         custom: 'Custom Builder',
-        contact: 'Email Tam',
+        contact: 'Email Tamra',
         promo_helper: 'Promo Helper',
         visualizer: 'Room Wall Visualizer',
         meanings: 'Crystal & Symbol Meanings',

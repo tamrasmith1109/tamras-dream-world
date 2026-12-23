@@ -1020,7 +1020,7 @@ async function createApp() {
         settingsSymbol,
       );
 
-      let totalCents = 0;
+      let itemTotalCents = 0;
       const paypalLineItems: Array<{
         name: string;
         quantity: string;
@@ -1037,7 +1037,16 @@ async function createApp() {
         const serverProd =
           !isCustomItem && productId ? serverProductMap.get(productId) : undefined;
 
-        if (serverProd && serverProd.inStock === false) {
+        const serverStockCount =
+          serverProd && typeof serverProd.stockCount === 'number' && Number.isFinite(serverProd.stockCount)
+            ? Math.max(0, Math.floor(serverProd.stockCount))
+            : serverProd
+              ? serverProd.inStock === false
+                ? 0
+                : 1
+              : undefined;
+
+        if (serverProd && (serverProd.inStock === false || serverStockCount === 0)) {
           const soldName = String(serverProd.name || raw.name || 'This item').trim();
           res.status(400).json({
             error: `"${soldName}" is currently sold out. Please remove it from your cart to continue.`,
@@ -1070,8 +1079,21 @@ async function createApp() {
           return;
         }
 
-        const qty = Math.max(1, Math.min(20, Math.floor(Number(raw.quantity) || 1)));
-        totalCents += unitCents * qty;
+        const requestedQty = Math.max(1, Math.floor(Number(raw.quantity) || 1));
+        const maxAllowedQty = isCustomItem
+          ? 5
+          : serverStockCount !== undefined
+            ? serverStockCount
+            : 10;
+        if (!isCustomItem && serverStockCount !== undefined && requestedQty > serverStockCount) {
+          const itemLabel = String(serverProd?.name || raw.name || 'This piece').trim();
+          res.status(400).json({
+            error: `Only ${serverStockCount} available for "${itemLabel}". Please adjust your cart quantity.`,
+          });
+          return;
+        }
+        const qty = Math.min(maxAllowedQty, requestedQty);
+        itemTotalCents += unitCents * qty;
         const unitStr = (unitCents / 100).toFixed(2);
         const itemName = String(serverProd?.name || raw.name || 'Handmade Piece')
           .trim()
@@ -1112,12 +1134,27 @@ async function createApp() {
         });
       }
 
-      if (totalCents <= 0 || paypalLineItems.length === 0) {
+      if (itemTotalCents <= 0 || paypalLineItems.length === 0) {
         res.status(400).json({error: 'Unable to calculate a valid order total.'});
         return;
       }
 
-      const totalStr = (totalCents / 100).toFixed(2);
+      const rawThreshold =
+        store.settings &&
+        typeof store.settings.freeShippingThresholdAUD === 'number' &&
+        Number.isFinite(store.settings.freeShippingThresholdAUD) &&
+        store.settings.freeShippingThresholdAUD > 0
+          ? store.settings.freeShippingThresholdAUD
+          : 80;
+      const freeShippingThresholdCents = Math.round(rawThreshold * 100);
+      const standardShippingCents = 995;
+      const shippingCents =
+        itemTotalCents >= freeShippingThresholdCents ? 0 : standardShippingCents;
+      const grandTotalCents = itemTotalCents + shippingCents;
+
+      const itemTotalStr = (itemTotalCents / 100).toFixed(2);
+      const shippingStr = (shippingCents / 100).toFixed(2);
+      const totalStr = (grandTotalCents / 100).toFixed(2);
       const orderNumber = `TDW-${new Date().getFullYear()}-${Math.floor(
         1000 + Math.random() * 9000,
       )}`;
@@ -1140,7 +1177,8 @@ async function createApp() {
                 currency_code: currencyCode,
                 value: totalStr,
                 breakdown: {
-                  item_total: {currency_code: currencyCode, value: totalStr},
+                  item_total: {currency_code: currencyCode, value: itemTotalStr},
+                  shipping: {currency_code: currencyCode, value: shippingStr},
                 },
               },
               items: paypalLineItems,
@@ -1188,6 +1226,8 @@ async function createApp() {
         ok: true,
         paypalOrderId: ppJson.id,
         orderNumber,
+        subtotalAmount: itemTotalStr,
+        shippingAmount: shippingStr,
         totalAmount: totalStr,
         currencyCode,
       });
